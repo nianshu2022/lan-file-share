@@ -1,0 +1,27 @@
+{
+  "name": "lan-file-share",
+  "version": "1.1.0",
+  "description": "零外部 CDN 依赖、纯离线可用的局域网大文件与文本剪贴板协作服务（支持文件夹拖拽、流式 ZIP 打包、断点续传、SSE 实时同步）",
+  "license": "MIT",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [
+    "lan",
+    "file-share",
+    "clipboard",
+    "wifi-transfer",
+    "streaming-zip",
+    "sse",
+    "nodejs"
+  ],
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
+}

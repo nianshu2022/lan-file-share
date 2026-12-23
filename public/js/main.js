@@ -1,0 +1,84 @@
+import { appState, el } from './state.js';
+import { fetchBootstrapInfo } from './api.js';
+import { initTheme, bindThemeEvents } from './ui/theme.js';
+import { showToast } from './ui/toast.js';
+import { syncTabIndicator, renderStats, bindTabEvents } from './ui/tabs.js';
+import { bindModalEvents } from './ui/modals.js';
+import { renderPresence, renderLayoutState, bindHostAndOtpEvents } from './ui/host.js';
+import { applyViewModeButtons, renderFileList, bindFileEvents } from './features/files.js';
+import { bindUploadEvents } from './features/upload.js';
+import { renderClipList, bindClipEvents } from './features/clips.js';
+import { connectSse } from './sse.js';
+
+function checkPendingTargetDownload() {
+  const params = new URLSearchParams(window.location.search);
+  const targetId = params.get('target');
+  if (targetId) {
+    window.history.replaceState({}, '', '/');
+    if (appState.files.some((f) => f.id === targetId)) {
+      window.location.href = `/d/${encodeURIComponent(targetId)}`;
+    }
+  }
+}
+
+async function loadBootstrapInfo() {
+  try {
+    const data = await fetchBootstrapInfo();
+
+    appState.isHost = Boolean(data.isHost);
+    appState.authorized = Boolean(data.authorized);
+    appState.port = data.port || 8080;
+    appState.hostname = data.hostname || '';
+    appState.devices = Array.isArray(data.devices) ? data.devices : [];
+    appState.settings = { ...appState.settings, ...(data.settings || {}) };
+    appState.files = Array.isArray(data.files) ? data.files : [];
+    appState.clips = Array.isArray(data.clips) ? data.clips : [];
+
+    if (Array.isArray(data.interfaces) && data.interfaces.length > 0) {
+      appState.interfaces = data.interfaces;
+      const savedIp = localStorage.getItem('lfs_selected_ip');
+      const matched = data.interfaces.find((i) => i.address === savedIp);
+      appState.selectedIp = matched ? matched.address : data.interfaces[0].address;
+    } else {
+      appState.selectedIp = data.primaryIp || window.location.hostname;
+    }
+
+    el.skeletonList.classList.add('hidden');
+    applyViewModeButtons();
+    renderPresence();
+    renderLayoutState();
+    renderStats();
+    renderFileList({ stagger: true });
+    renderClipList();
+    requestAnimationFrame(syncTabIndicator);
+
+    if (appState.authorized) {
+      connectSse({ onReloadBootstrap: loadBootstrapInfo });
+      checkPendingTargetDownload();
+    } else {
+      setTimeout(() => document.querySelector('.otp-input')?.focus(), 60);
+    }
+  } catch (_) {
+    el.skeletonList.classList.add('hidden');
+    showToast('无法连接共享服务，请确认后台窗口未关闭', true);
+  }
+}
+
+function bootstrap() {
+  initTheme();
+  if (/MicroMessenger/i.test(navigator.userAgent || '')) {
+    el.wechatBanner.classList.remove('hidden');
+  }
+
+  bindThemeEvents();
+  bindTabEvents();
+  bindModalEvents();
+  bindHostAndOtpEvents({ onReloadBootstrap: loadBootstrapInfo });
+  bindFileEvents();
+  bindUploadEvents();
+  bindClipEvents();
+
+  loadBootstrapInfo();
+}
+
+bootstrap();

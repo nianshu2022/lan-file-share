@@ -1,0 +1,168 @@
+/* =========================================================
+   有来源二维码聚焦弹窗与多媒体/代码画廊预览弹窗
+   ========================================================= */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  opacity: 1;
+  transition: opacity 220ms var(--ease-out);
+}
+
+.modal-backdrop.is-closing {
+  opacity: 0;
+  transition-timing-function: var(--ease-in);
+}
+
+.modal-panel {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  box-shadow: var(--shadow-modal);
+  animation: modalIn 300ms var(--ease-spring);
+}
+
+.modal-backdrop.is-closing .modal-panel {
+  animation: modalOut 200ms var(--ease-in) forwards;
+}
+
+.modal-panel-wide {
+  max-width: 880px;
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.preview-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.preview-index {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.modal-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 750;
+}
+
+.modal-sub {
+  margin: 6px 0 18px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.qr-svg-box {
+  width: 240px;
+  height: 240px;
+  margin: 0 auto 18px;
+  padding: 14px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  display: grid;
+  place-items: center;
+}
+
+.qr-svg-box svg {
+  width: 100%;
+  height: 100%;
+}
+
+.modal-url-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.modal-url-code {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-family: Consolas, Monaco, monospace;
+  word-break: break-all;
+}
+
+.preview-body {
+  margin-top: 16px;
+  min-height: 280px;
+  max-height: 74vh;
+  overflow: auto;
+  border-radius: 16px;
+  background: #0b0f17;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+}
+
+.preview-body img,
+.preview-body video {
+  max-width: 100%;
+  max-height: 68vh;
+  border-radius: 10px;
+  animation: fadeIn 200ms var(--ease-out);
+}
+
+.preview-body iframe {
+  width: 100%;
+  height: 68vh;
+  border: none;
+  background: #ffffff;
+  border-radius: 10px;
+}
+
+.preview-code-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "JetBrains Mono", Consolas, Monaco, monospace;
+  font-size: 12.5px;
+  color: #e2e8f0;
+  align-self: start;
+}
+
+.preview-code-table td {
+  padding: 1px 10px;
+  vertical-align: top;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.preview-code-table td.ln {
+  width: 1%;
+  white-space: nowrap;
+  color: #64748b;
+  user-select: none;
+  text-align: right;
+  border-right: 1px solid #1e293b;
+}

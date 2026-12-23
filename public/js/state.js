@@ -1,0 +1,182 @@
+export const appState = {
+  isHost: false,
+  previewGuestMode: false,
+  authorized: true,
+  port: 8080,
+  hostname: '',
+  selectedIp: '127.0.0.1',
+  interfaces: [],
+  devices: [],
+  settings: {
+    allowGuestUpload: false,
+    pinEnabled: false,
+    pinCode: '2580'
+  },
+  files: [],
+  clips: [],
+  activeTab: 'files', // 'files' | 'clips'
+  activeCategory: 'all',
+  filterKeyword: '',
+  sortBy: 'newest',
+  viewMode: localStorage.getItem('lfs_view_mode') || 'list', // 'list' | 'grid'
+  selectedIds: new Set(),
+  lastClickedId: null,
+  previewCurrentId: null,
+  sse: null
+};
+
+export const el = {
+  appStage: document.getElementById('appStage'),
+  globalDragVeil: document.getElementById('globalDragVeil'),
+  wechatBanner: document.getElementById('wechatBanner'),
+  offlineBanner: document.getElementById('offlineBanner'),
+  offlineText: document.getElementById('offlineText'),
+  toastHost: document.getElementById('toastHost'),
+
+  roleBadge: document.getElementById('roleBadge'),
+  hostSubtitle: document.getElementById('hostSubtitle'),
+  btnPresence: document.getElementById('btnPresence'),
+  onlineCountNum: document.getElementById('onlineCountNum'),
+  presencePopover: document.getElementById('presencePopover'),
+  presenceList: document.getElementById('presenceList'),
+
+  hostHeaderActions: document.getElementById('hostHeaderActions'),
+  btnOpenFolder: document.getElementById('btnOpenFolder'),
+  btnTogglePreviewView: document.getElementById('btnTogglePreviewView'),
+  previewViewLabel: document.getElementById('previewViewLabel'),
+  btnThemeToggle: document.getElementById('btnThemeToggle'),
+
+  pinGateSection: document.getElementById('pinGateSection'),
+  otpBoxGroup: document.getElementById('otpBoxGroup'),
+  pinErrorMsg: document.getElementById('pinErrorMsg'),
+
+  workspaceArea: document.getElementById('workspaceArea'),
+  workbenchGrid: document.getElementById('workbenchGrid'),
+  statFileCount: document.getElementById('statFileCount'),
+  statTotalBytes: document.getElementById('statTotalBytes'),
+  statDownloadCount: document.getElementById('statDownloadCount'),
+  statClipCount: document.getElementById('statClipCount'),
+  statClipTile: document.getElementById('statClipTile'),
+
+  hostControlColumn: document.getElementById('hostControlColumn'),
+  btnZoomMainQr: document.getElementById('btnZoomMainQr'),
+  inlineQrSvg: document.getElementById('inlineQrSvg'),
+  ipSelector: document.getElementById('ipSelector'),
+  shareUrlDisplay: document.getElementById('shareUrlDisplay'),
+  btnCopyMainUrl: document.getElementById('btnCopyMainUrl'),
+  virtualIpWarn: document.getElementById('virtualIpWarn'),
+
+  toggleGuestUpload: document.getElementById('toggleGuestUpload'),
+  togglePinProtect: document.getElementById('togglePinProtect'),
+  pinRevealWrap: document.getElementById('pinRevealWrap'),
+  hostPinInput: document.getElementById('hostPinInput'),
+  btnSavePin: document.getElementById('btnSavePin'),
+  btnTroubleshootToggle: document.getElementById('btnTroubleshootToggle'),
+  troubleshootCollapse: document.getElementById('troubleshootCollapse'),
+
+  segmentedTabs: document.getElementById('segmentedTabs'),
+  tabIndicator: document.getElementById('tabIndicator'),
+  tabFilesCount: document.getElementById('tabFilesCount'),
+  tabClipsCount: document.getElementById('tabClipsCount'),
+  filesGlobalActions: document.getElementById('filesGlobalActions'),
+  btnDownloadAllZip: document.getElementById('btnDownloadAllZip'),
+
+  panelFiles: document.getElementById('panelFiles'),
+  panelClips: document.getElementById('panelClips'),
+
+  uploadDropCard: document.getElementById('uploadDropCard'),
+  fileInput: document.getElementById('fileInput'),
+  folderInput: document.getElementById('folderInput'),
+  dropZone: document.getElementById('dropZone'),
+  btnPickFiles: document.getElementById('btnPickFiles'),
+  btnPickFolder: document.getElementById('btnPickFolder'),
+  selectMaxDl: document.getElementById('selectMaxDl'),
+  selectExpireMin: document.getElementById('selectExpireMin'),
+  uploadQueue: document.getElementById('uploadQueue'),
+
+  categoryChips: document.getElementById('categoryChips'),
+  searchInput: document.getElementById('searchInput'),
+  btnClearSearch: document.getElementById('btnClearSearch'),
+  sortSelect: document.getElementById('sortSelect'),
+  btnViewList: document.getElementById('btnViewList'),
+  btnViewGrid: document.getElementById('btnViewGrid'),
+  btnClearAll: document.getElementById('btnClearAll'),
+
+  skeletonList: document.getElementById('skeletonList'),
+  emptyState: document.getElementById('emptyState'),
+  emptyTitle: document.getElementById('emptyTitle'),
+  emptyDesc: document.getElementById('emptyDesc'),
+  fileList: document.getElementById('fileList'),
+
+  clipComposerCard: document.getElementById('clipComposerCard'),
+  clipTextarea: document.getElementById('clipTextarea'),
+  clipCharCount: document.getElementById('clipCharCount'),
+  btnPasteToClip: document.getElementById('btnPasteToClip'),
+  btnSendClip: document.getElementById('btnSendClip'),
+  btnClearClips: document.getElementById('btnClearClips'),
+  clipsEmptyState: document.getElementById('clipsEmptyState'),
+  clipList: document.getElementById('clipList'),
+
+  batchDock: document.getElementById('batchDock'),
+  batchCountNum: document.getElementById('batchCountNum'),
+  batchSizeText: document.getElementById('batchSizeText'),
+  btnSelectAllVisible: document.getElementById('btnSelectAllVisible'),
+  btnBatchZip: document.getElementById('btnBatchZip'),
+  btnBatchDelete: document.getElementById('btnBatchDelete'),
+  btnClearSelection: document.getElementById('btnClearSelection'),
+
+  qrModalBackdrop: document.getElementById('qrModalBackdrop'),
+  qrModalPanel: document.getElementById('qrModalPanel'),
+  qrModalTitle: document.getElementById('qrModalTitle'),
+  qrSvgBox: document.getElementById('qrSvgBox'),
+  qrModalUrl: document.getElementById('qrModalUrl'),
+  btnCopyModalUrl: document.getElementById('btnCopyModalUrl'),
+  btnCloseQrModal: document.getElementById('btnCloseQrModal'),
+
+  previewModalBackdrop: document.getElementById('previewModalBackdrop'),
+  previewModalPanel: document.getElementById('previewModalPanel'),
+  previewModalTitle: document.getElementById('previewModalTitle'),
+  previewIndexLabel: document.getElementById('previewIndexLabel'),
+  btnPrevPreview: document.getElementById('btnPrevPreview'),
+  btnNextPreview: document.getElementById('btnNextPreview'),
+  previewDownloadBtn: document.getElementById('previewDownloadBtn'),
+  btnClosePreviewModal: document.getElementById('btnClosePreviewModal'),
+  previewBody: document.getElementById('previewBody')
+};
+
+export function getBaseOriginForShare() {
+  if (appState.isHost && appState.selectedIp) {
+    return `http://${appState.selectedIp}:${appState.port}`;
+  }
+  return window.location.origin;
+}
+
+export function buildDirectDownloadUrl(file) {
+  return `${getBaseOriginForShare()}/d/${file.id}`;
+}
+
+export function getVisibleSortedFiles() {
+  const kw = appState.filterKeyword.trim().toLowerCase();
+  const cat = appState.activeCategory;
+
+  const list = appState.files.filter((f) => {
+    if (cat !== 'all' && f.category !== cat) return false;
+    if (kw) {
+      const hay = `${f.name} ${f.relativePath || ''} ${f.note || ''}`.toLowerCase();
+      if (!hay.includes(kw)) return false;
+    }
+    return true;
+  });
+
+  list.sort((a, b) => {
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) {
+      return a.pinned ? -1 : 1;
+    }
+    if (appState.sortBy === 'size') return (b.size || 0) - (a.size || 0);
+    if (appState.sortBy === 'downloads') return (b.downloads || 0) - (a.downloads || 0);
+    if (appState.sortBy === 'name') return a.name.localeCompare(b.name, 'zh-CN');
+    return (b.uploadedAt || 0) - (a.uploadedAt || 0);
+  });
+
+  return list;
+}

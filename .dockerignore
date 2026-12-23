@@ -1,0 +1,10 @@
+node_modules
+uploads
+.git
+.github
+tests
+scripts
+npm-debug.log*
+.env
+.env.*
+README.md

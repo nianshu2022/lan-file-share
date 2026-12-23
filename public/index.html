@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>局域网快传 · Wi-Fi 文件与剪贴板协作台</title>
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/layout.css" />
+  <link rel="stylesheet" href="/css/components.css" />
+  <link rel="stylesheet" href="/css/files.css" />
+  <link rel="stylesheet" href="/css/clips.css" />
+  <link rel="stylesheet" href="/css/modals.css" />
+</head>
+<body>
+  <!-- 全屏拖拽感应层 -->
+  <div id="globalDragVeil" class="drag-veil hidden" aria-hidden="true">
+    <div class="drag-veil-box">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+      <span>松开鼠标即可上传文件或整个文件夹</span>
+    </div>
+  </div>
+
+  <!-- 顶部轻提示与可撤销通知宿主 -->
+  <div id="toastHost" class="toast-host" aria-live="polite"></div>
+
+  <!-- 主舞台容器（弹窗打开时整体轻微后缩产生纵深层次） -->
+  <div id="appStage" class="app-stage">
+    <!-- 微信内置浏览器提示 -->
+    <div id="wechatBanner" class="top-notice hidden" role="status">
+      <span>检测到微信内置浏览器：若点击下载无反应，请点右上角 <strong>⋯</strong> 选择「在浏览器打开」</span>
+    </div>
+
+    <!-- 断网重连细横幅 -->
+    <div id="offlineBanner" class="top-notice notice-warn hidden" role="status">
+      <span class="status-dot warn"></span>
+      <span id="offlineText">与共享主机的实时连接已断开，正在自动重连…</span>
+    </div>
+
+    <!-- 顶部毛玻璃导航栏 -->
+    <header class="app-header">
+      <div class="container header-inner">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 20h.01" />
+              <path d="M8.5 16.429a5 5 0 0 1 7 0" />
+              <path d="M5 12.859a10 10 0 0 1 14 0" />
+              <path d="M2 8.82a15 15 0 0 1 20 0" />
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <div class="brand-title-row">
+              <h1 class="brand-title">局域网快传</h1>
+              <span id="roleBadge" class="role-badge">连接中</span>
+            </div>
+            <p id="hostSubtitle" class="brand-sub">同一 Wi-Fi 或电脑移动热点下，打开地址即可高速收发</p>
+          </div>
+        </div>
+
+        <div class="header-right">
+          <!-- 在线设备实时感知胶囊 -->
+          <div class="presence-wrap">
+            <button id="btnPresence" type="button" class="btn btn-ghost btn-sm presence-pill" aria-expanded="false">
+              <span class="status-dot live"></span>
+              <span>在线 <strong id="onlineCountNum" class="tabular">1</strong></span>
+            </button>
+            <div id="presencePopover" class="popover-card hidden" role="region" aria-label="当前在线设备">
+              <div class="popover-title">当前已连接设备</div>
+              <ul id="presenceList" class="presence-list"></ul>
+            </div>
+          </div>
+
+          <!-- 本机快捷操作 -->
+          <div id="hostHeaderActions" class="host-actions hidden">
+            <button id="btnOpenFolder" class="btn btn-ghost btn-sm" type="button" title="在资源管理器打开保存目录">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z"/>
+              </svg>
+              <span class="hide-xs">本地目录</span>
+            </button>
+            <button id="btnTogglePreviewView" class="btn btn-ghost btn-sm" type="button">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <span id="previewViewLabel">同事视角</span>
+            </button>
+          </div>
+
+          <!-- 深浅色主题切换 -->
+          <button id="btnThemeToggle" class="icon-btn" type="button" aria-label="切换深色或浅色外观" title="切换深浅色主题">
+            <svg class="theme-icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+            </svg>
+            <svg class="theme-icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container main-layout">
+      <!-- 提取码锁定门禁 -->
+      <section id="pinGateSection" class="card pin-card hidden">
+        <div class="pin-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="11" width="16" height="10" rx="2"/>
+            <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+          </svg>
+        </div>
+        <h2 class="pin-title">输入提取码访问共享</h2>
+        <p class="pin-desc">分享者已开启提取码保护，请输入 4 位数字提取码</p>
+        <div id="otpBoxGroup" class="otp-group" role="group" aria-label="4位提取码">
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-input" data-idx="0" autocomplete="one-time-code" aria-label="第1位" />
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-input" data-idx="1" aria-label="第2位" />
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-input" data-idx="2" aria-label="第3位" />
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-input" data-idx="3" aria-label="第4位" />
+        </div>
+        <p id="pinErrorMsg" class="pin-error" aria-live="assertive"></p>
+      </section>
+
+      <!-- 主工作区 -->
+      <div id="workspaceArea" class="workspace-wrapper hidden">
+        <!-- 顶部实时统计概览条 -->
+        <section class="stats-strip" aria-label="共享概览统计">
+          <div class="stat-tile">
+            <span class="stat-label">当前共享文件</span>
+            <div class="stat-value-row">
+              <strong id="statFileCount" class="stat-num tabular">0</strong>
+              <span id="statTotalBytes" class="stat-unit">共 0 B</span>
+            </div>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">累计下载次数</span>
+            <div class="stat-value-row">
+              <strong id="statDownloadCount" class="stat-num tabular">0</strong>
+              <span class="stat-unit">次局域网直传</span>
+            </div>
+          </div>
+          <div class="stat-tile stat-tile-clickable" id="statClipTile" role="button" tabindex="0">
+            <span class="stat-label">共享文本剪贴板</span>
+            <div class="stat-value-row">
+              <strong id="statClipCount" class="stat-num tabular">0</strong>
+              <span class="stat-unit stat-link-hint">条文本/链接 →</span>
+            </div>
+          </div>
+        </section>
+
+        <div id="workbenchGrid" class="workspace-grid">
+          <!-- 左栏：本机连接码与控制面板（Sticky） -->
+          <aside id="hostControlColumn" class="control-column hidden">
+            <section class="card share-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">同事连接方式</h2>
+                  <p class="card-hint">连上同一 Wi-Fi 或电脑热点后扫码/输地址</p>
+                </div>
+              </div>
+
+              <!-- 同屏内嵌二维码 + 说明（点击可原位放大） -->
+              <div class="inline-qr-banner">
+                <button id="btnZoomMainQr" type="button" class="inline-qr-thumb" title="点击放大二维码" aria-label="放大共享主页二维码">
+                  <div id="inlineQrSvg" class="inline-qr-svg"></div>
+                  <span class="qr-zoom-tag">点击放大</span>
+                </button>
+                <div class="inline-qr-meta">
+                  <label for="ipSelector" class="field-label">当前共享网卡</label>
+                  <select id="ipSelector" class="select-input"></select>
+                  <span class="inline-qr-tip">手机相机或浏览器扫码直达</span>
+                </div>
+              </div>
+
+              <!-- 一键复制地址框 -->
+              <div class="url-copy-box">
+                <code id="shareUrlDisplay" class="share-url-code">http://127.0.0.1:8080</code>
+                <button id="btnCopyMainUrl" class="btn btn-primary btn-sm btn-copy" type="button">
+                  <span class="copy-state copy-idle">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="9" y="9" width="13" height="13" rx="2"/>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                    </svg>
+                    <span>复制地址</span>
+                  </span>
+                  <span class="copy-state copy-done" aria-hidden="true">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="20 6 9 17 4 12"/>
+                    </svg>
+                    <span>已复制</span>
+                  </span>
+                </button>
+              </div>
+
+              <div id="virtualIpWarn" class="inline-warn hidden">
+                当前选中的是代理/虚拟网卡，同事无法访问，请切换为 <strong>Wi-Fi</strong> 或 <strong>移动热点</strong> 地址。
+              </div>
+
+              <div class="settings-divider"></div>
+
+              <!-- 权限与安全开关 -->
+              <div class="settings-list">
+                <div class="setting-row" id="rowGuestUpload">
+                  <div class="setting-info">
+                    <span class="setting-name">允许同事双向回传</span>
+                    <span class="setting-sub">开启后同事也可上传文件和发送文本</span>
+                  </div>
+                  <button id="toggleGuestUpload" type="button" role="switch" aria-checked="false" class="jelly-switch" aria-label="允许同事双向回传">
+                    <span class="switch-thumb"></span>
+                  </button>
+                </div>
+
+                <div class="setting-block">
+                  <div class="setting-row" id="rowPinProtect">
+                    <div class="setting-info">
+                      <span class="setting-name">访问提取码保护</span>
+                      <span class="setting-sub">同事需输入 4 位数字才可查看与下载</span>
+                    </div>
+                    <button id="togglePinProtect" type="button" role="switch" aria-checked="false" class="jelly-switch" aria-label="访问提取码保护">
+                      <span class="switch-thumb"></span>
+                    </button>
+                  </div>
+                  <!-- 平滑高度折叠区 -->
+                  <div id="pinRevealWrap" class="collapse-grid">
+                    <div class="collapse-inner">
+                      <div class="pin-config-row">
+                        <label for="hostPinInput" class="pin-config-label">4 位提取码</label>
+                        <div class="pin-config-controls">
+                          <input id="hostPinInput" type="text" inputmode="numeric" maxlength="4" class="pin-mini-input" value="2580" />
+                          <button id="btnSavePin" type="button" class="btn btn-tonal btn-sm">保存</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 平滑手风琴排障指南 -->
+              <div class="accordion-box">
+                <button id="btnTroubleshootToggle" type="button" class="accordion-trigger" aria-expanded="false">
+                  <span>同事连上 Wi-Fi 打不开网页？排障指南</span>
+                  <svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </button>
+                <div id="troubleshootCollapse" class="collapse-grid">
+                  <div class="collapse-inner">
+                    <ol class="troubleshoot-list">
+                      <li>避免选 <code>198.18.x.x</code> 等代理虚拟网卡，优先选 <code>192.168.x.x</code>。</li>
+                      <li>双击项目 <code>scripts</code> 目录下的 <strong>放行防火墙端口.bat</strong> 一键放行 Windows 防火墙。</li>
+                      <li>若公司路由器开启了「AP 隔离」，打开 Windows 设置 → <strong>移动热点</strong> 让同事直连电脑热点（<code>192.168.137.1</code>）。</li>
+                    </ol>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </aside>
+
+          <!-- 右栏：主内容舞台 -->
+          <section class="content-column">
+            <!-- 毛毛虫滑动分段标签栏 + 全局打包下载按钮 -->
+            <div class="stage-topbar">
+              <div id="segmentedTabs" class="segmented-tabs" role="tablist" aria-label="内容分区">
+                <div id="tabIndicator" class="tab-indicator" aria-hidden="true"></div>
+                <button type="button" role="tab" aria-selected="true" data-tab="files" class="seg-tab is-active">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                  </svg>
+                  <span>文件共享</span>
+                  <span id="tabFilesCount" class="tab-badge tabular">0</span>
+                </button>
+                <button type="button" role="tab" aria-selected="false" data-tab="clips" class="seg-tab">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>
+                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+                  </svg>
+                  <span>文本剪贴板</span>
+                  <span id="tabClipsCount" class="tab-badge tabular">0</span>
+                </button>
+              </div>
+
+              <div id="filesGlobalActions" class="stage-quick-actions">
+                <a id="btnDownloadAllZip" href="/api/zip" class="btn btn-tonal btn-sm hidden">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
+                  <span>全部打包下载 (.zip)</span>
+                </a>
+              </div>
+            </div>
+
+            <!-- ============ 分区 1：文件共享 ============ -->
+            <div id="panelFiles" class="tab-panel" role="tabpanel">
+              <!-- 多功能上传舱 -->
+              <div id="uploadDropCard" class="card upload-card hidden">
+                <input id="fileInput" type="file" multiple class="sr-only" />
+                <input id="folderInput" type="file" webkitdirectory directory multiple class="sr-only" />
+
+                <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="拖拽文件或文件夹到此上传">
+                  <div class="drop-icon-circle">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                      <polyline points="17 8 12 3 7 8"/>
+                      <line x1="12" y1="3" x2="12" y2="15"/>
+                    </svg>
+                  </div>
+                  <div class="drop-text-group">
+                    <p class="drop-title">拖拽文件或整个文件夹到这里，或直接 <code>Ctrl + V</code> 粘贴</p>
+                    <p class="drop-sub">GB 级流式直传不占内存 · 上传完成同事端实时弹出</p>
+                  </div>
+                  <div class="drop-btn-group">
+                    <button id="btnPickFiles" type="button" class="btn btn-primary btn-sm">选择文件</button>
+                    <button id="btnPickFolder" type="button" class="btn btn-ghost btn-sm">选择文件夹</button>
+                  </div>
+                </div>
+
+                <!-- 上传附加策略栏（有效期 / 阅后即焚限次下载） -->
+                <div class="upload-policy-bar">
+                  <div class="policy-item">
+                    <label for="selectMaxDl" class="policy-label">下载次数限制：</label>
+                    <select id="selectMaxDl" class="policy-select">
+                      <option value="0">不限次数</option>
+                      <option value="1">下载 1 次后自动销毁（阅后即焚）</option>
+                      <option value="3">下载 3 次后自动销毁</option>
+                      <option value="10">下载 10 次后自动销毁</option>
+                    </select>
+                  </div>
+                  <div class="policy-item">
+                    <label for="selectExpireMin" class="policy-label">自动过期清理：</label>
+                    <select id="selectExpireMin" class="policy-select">
+                      <option value="0">长期保留</option>
+                      <option value="15">15 分钟后清理</option>
+                      <option value="60">1 小时后清理</option>
+                      <option value="480">8 小时后清理</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- 实时上传队列 -->
+                <div id="uploadQueue" class="upload-queue hidden"></div>
+              </div>
+
+              <!-- 文件浏览、筛选与列表卡片 -->
+              <div class="card files-card">
+                <div class="files-controls-bar">
+                  <!-- 分类胶囊过滤 -->
+                  <div id="categoryChips" class="category-chips" role="group" aria-label="文件类型筛选">
+                    <button type="button" data-cat="all" class="chip is-active">全部</button>
+                    <button type="button" data-cat="image" class="chip">图片</button>
+                    <button type="button" data-cat="media" class="chip">音视频</button>
+                    <button type="button" data-cat="doc" class="chip">文档</button>
+                    <button type="button" data-cat="archive" class="chip">压缩包/程序</button>
+                    <button type="button" data-cat="code" class="chip">代码</button>
+                  </div>
+
+                  <!-- 搜索 + 排序 + 视图切换 -->
+                  <div class="files-right-tools">
+                    <div class="search-wrap">
+                      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                      </svg>
+                      <input id="searchInput" type="text" class="search-input" placeholder="搜索文件名或备注…" aria-label="搜索文件" />
+                      <button id="btnClearSearch" type="button" class="search-clear hidden" aria-label="清除搜索">×</button>
+                    </div>
+
+                    <select id="sortSelect" class="sort-select" aria-label="排序方式">
+                      <option value="newest">最新上传</option>
+                      <option value="size">体积从大到小</option>
+                      <option value="downloads">下载最多</option>
+                      <option value="name">名称 A-Z</option>
+                    </select>
+
+                    <div class="view-toggle" role="group" aria-label="视图切换">
+                      <button id="btnViewList" type="button" class="view-btn is-active" title="列表视图" aria-label="列表视图">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+                          <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+                        </svg>
+                      </button>
+                      <button id="btnViewGrid" type="button" class="view-btn" title="网格卡片视图" aria-label="网格视图">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+                          <rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>
+                        </svg>
+                      </button>
+                    </div>
+
+                    <button id="btnClearAll" type="button" class="btn btn-danger-ghost btn-sm hidden">清空</button>
+                  </div>
+                </div>
+
+                <!-- 骨架屏 -->
+                <div id="skeletonList" class="skeleton-list">
+                  <div class="skeleton-row"></div>
+                  <div class="skeleton-row"></div>
+                  <div class="skeleton-row"></div>
+                </div>
+
+                <!-- 空状态 -->
+                <div id="emptyState" class="empty-state hidden">
+                  <div class="empty-illustration" aria-hidden="true">
+                    <svg viewBox="0 0 64 64" fill="none">
+                      <rect x="10" y="16" width="44" height="36" rx="8" class="empty-svg-bg" stroke="currentColor" stroke-width="2"/>
+                      <path d="M10 24h44" stroke="currentColor" stroke-opacity="0.45" stroke-width="2"/>
+                      <path d="M32 31v12M27 36l5-5 5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </div>
+                  <h3 id="emptyTitle" class="empty-title">还没有共享任何文件</h3>
+                  <p id="emptyDesc" class="empty-desc">拖入上方区域即可开始局域网高速分享</p>
+                </div>
+
+                <!-- 文件列表 / 网格容器 -->
+                <ul id="fileList" class="file-list view-list" aria-live="polite"></ul>
+              </div>
+            </div>
+
+            <!-- ============ 分区 2：文本剪贴板 ============ -->
+            <div id="panelClips" class="tab-panel hidden" role="tabpanel">
+              <!-- 发送文本卡片 -->
+              <div id="clipComposerCard" class="card clip-composer-card hidden">
+                <label for="clipTextarea" class="field-label">快速发送链接、终端命令、配置片段或文字给局域网同事</label>
+                <textarea id="clipTextarea" class="clip-textarea" rows="3" placeholder="在此输入或粘贴文本、网址、代码片段（按 Ctrl + Enter 快速发布）…"></textarea>
+                <div class="clip-composer-foot">
+                  <span id="clipCharCount" class="clip-char-count tabular">0 / 50,000</span>
+                  <div class="clip-composer-btns">
+                    <button id="btnPasteToClip" type="button" class="btn btn-ghost btn-sm">从系统剪贴板粘贴</button>
+                    <button id="btnSendClip" type="button" class="btn btn-primary btn-sm">发布到共享剪贴板</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 文本记录列表 -->
+              <div class="card clips-list-card">
+                <div class="clips-head">
+                  <h2 class="card-title">共享剪贴板动态</h2>
+                  <button id="btnClearClips" type="button" class="btn btn-danger-ghost btn-sm hidden">清空记录</button>
+                </div>
+                <div id="clipsEmptyState" class="empty-state hidden">
+                  <h3 class="empty-title">剪贴板还是空的</h3>
+                  <p class="empty-desc">发布的网址、口令或代码片段会实时同步到所有打开此页的设备</p>
+                </div>
+                <ul id="clipList" class="clip-list"></ul>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- 底部悬浮毛玻璃批量操作坞 (Glass Batch Dock) -->
+  <div id="batchDock" class="batch-dock hidden" role="toolbar" aria-label="批量文件操作">
+    <div class="batch-dock-info">
+      <span class="batch-count-badge tabular" id="batchCountNum">0</span>
+      <span class="batch-meta-text">已选 · <span id="batchSizeText" class="tabular">0 B</span></span>
+    </div>
+    <div class="batch-dock-actions">
+      <button id="btnSelectAllVisible" type="button" class="btn btn-ghost btn-sm">全选</button>
+      <button id="btnBatchZip" type="button" class="btn btn-primary btn-sm">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>打包下载 (.zip)</span>
+      </button>
+      <button id="btnBatchDelete" type="button" class="btn btn-danger-ghost btn-sm hidden">移除所选</button>
+      <button id="btnClearSelection" type="button" class="icon-btn icon-btn-sm" aria-label="取消选择" title="取消选择">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- 二维码与直链聚焦弹窗 -->
+  <div id="qrModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qrModalTitle">
+    <div id="qrModalPanel" class="modal-panel">
+      <div class="modal-head">
+        <h3 id="qrModalTitle" class="modal-title truncate">手机扫码访问</h3>
+        <button id="btnCloseQrModal" type="button" class="icon-btn" aria-label="关闭弹窗">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <p id="qrModalSub" class="modal-sub">请确保手机与本电脑连接同一 Wi-Fi 或电脑移动热点</p>
+      <div id="qrSvgBox" class="qr-svg-box"></div>
+      <div class="modal-url-row">
+        <code id="qrModalUrl" class="modal-url-code"></code>
+        <button id="btnCopyModalUrl" type="button" class="btn btn-primary btn-sm btn-copy">
+          <span class="copy-state copy-idle">复制链接</span>
+          <span class="copy-state copy-done" aria-hidden="true">✓ 已复制</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 多媒体画廊与代码预览弹窗（支持键盘 ← → 切换上下文件） -->
+  <div id="previewModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle">
+    <div id="previewModalPanel" class="modal-panel modal-panel-wide">
+      <div class="modal-head">
+        <div class="preview-title-wrap">
+          <h3 id="previewModalTitle" class="modal-title truncate">文件预览</h3>
+          <span id="previewIndexLabel" class="preview-index tabular"></span>
+        </div>
+        <div class="modal-head-actions">
+          <button id="btnPrevPreview" type="button" class="icon-btn" title="上一个可预览文件 (←)" aria-label="上一个">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6"/>
+            </svg>
+          </button>
+          <button id="btnNextPreview" type="button" class="icon-btn" title="下一个可预览文件 (→)" aria-label="下一个">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
+          </button>
+          <a id="previewDownloadBtn" href="#" class="btn btn-primary btn-sm">下载原文件</a>
+          <button id="btnClosePreviewModal" type="button" class="icon-btn" aria-label="关闭预览">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div id="previewBody" class="preview-body"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
