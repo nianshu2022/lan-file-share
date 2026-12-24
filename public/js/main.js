@@ -21,6 +21,12 @@ function checkPendingTargetDownload() {
   }
 }
 
+function registerPwaServiceWorker() {
+  if ('serviceWorker' in navigator && (window.isSecureContext || window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+}
+
 async function loadBootstrapInfo() {
   try {
     const data = await fetchBootstrapInfo();
@@ -29,6 +35,10 @@ async function loadBootstrapInfo() {
     appState.authorized = Boolean(data.authorized);
     appState.port = data.port || 8080;
     appState.hostname = data.hostname || '';
+    appState.mdnsDomain = data.mdnsDomain || '';
+    appState.mdnsAlias = data.mdnsAlias || 'lan-share.local';
+    appState.mdnsActive = Boolean(data.mdnsActive);
+    appState.disk = data.disk || null;
     appState.devices = Array.isArray(data.devices) ? data.devices : [];
     appState.settings = { ...appState.settings, ...(data.settings || {}) };
     appState.files = Array.isArray(data.files) ? data.files : [];
@@ -77,6 +87,7 @@ function bootstrap() {
   bindFileEvents();
   bindUploadEvents();
   bindClipEvents();
+  registerPwaServiceWorker();
 
   loadBootstrapInfo();
 }

@@ -5,6 +5,9 @@ const path = require('path');
 const zlib = require('zlib');
 const { sendJson } = require('../utils/httpUtils');
 
+const UINT32_MAX = 0xffffffff;
+const UINT16_MAX = 0xffff;
+
 // Fallback CRC32 table for Node.js < 20.15 where zlib.crc32 is unavailable
 let fallbackCrcTable = null;
 function computeCrc32(buf, prev = 0) {
@@ -53,16 +56,81 @@ function deduplicateZipEntryName(rawEntry, usedSet) {
   return unique;
 }
 
-async function streamZipBundle(req, res, targetFiles, { uploadDir, onEntryDownloaded }) {
+function buildZip64ExtraField({ uncompressedSize, compressedSize, localHeaderOffset, includeSizes, includeOffset }) {
+  const fields = [];
+  if (includeSizes) {
+    fields.push(BigInt(uncompressedSize), BigInt(compressedSize));
+  }
+  if (includeOffset) {
+    fields.push(BigInt(localHeaderOffset));
+  }
+  if (fields.length === 0) return Buffer.alloc(0);
+
+  const dataLen = fields.length * 8;
+  const extra = Buffer.alloc(4 + dataLen);
+  extra.writeUInt16LE(0x0001, 0); // ZIP64 extended information extra field tag
+  extra.writeUInt16LE(dataLen, 2);
+  fields.forEach((val, idx) => {
+    extra.writeBigUInt64LE(val, 4 + idx * 8);
+  });
+  return extra;
+}
+
+function buildZip64EndRecords({ entryCount, cdSize, cdOffset, eocd64Offset }) {
+  // ZIP64 End of Central Directory Record (56 bytes)
+  const eocd64 = Buffer.alloc(56);
+  eocd64.writeUInt32LE(0x06064b50, 0);
+  eocd64.writeBigUInt64LE(44n, 4); // size of remaining record (56 - 12)
+  eocd64.writeUInt16LE(45, 12); // version made by (4.5)
+  eocd64.writeUInt16LE(45, 14); // version needed to extract (4.5)
+  eocd64.writeUInt32LE(0, 16); // number of this disk
+  eocd64.writeUInt32LE(0, 20); // disk where central directory starts
+  eocd64.writeBigUInt64LE(BigInt(entryCount), 24);
+  eocd64.writeBigUInt64LE(BigInt(entryCount), 32);
+  eocd64.writeBigUInt64LE(BigInt(cdSize), 40);
+  eocd64.writeBigUInt64LE(BigInt(cdOffset), 48);
+
+  // ZIP64 End of Central Directory Locator (20 bytes)
+  const locator = Buffer.alloc(20);
+  locator.writeUInt32LE(0x07064b50, 0);
+  locator.writeUInt32LE(0, 4); // disk with start of zip64 EOCD
+  locator.writeBigUInt64LE(BigInt(eocd64Offset), 8);
+  locator.writeUInt32LE(1, 16); // total number of disks
+
+  return { eocd64, locator };
+}
+
+async function streamZipBundle(
+  req,
+  res,
+  targetFiles,
+  {
+    uploadDir,
+    resolveDiskPath = null,
+    archiveLabel = '',
+    forceZip64 = false,
+    onEntryDownloaded
+  }
+) {
   const validEntries = [];
   const usedNames = new Set();
 
   for (const item of targetFiles) {
-    const diskPath = path.join(uploadDir, item.storedName);
-    if (!fs.existsSync(diskPath)) continue;
-    const rawPath = item.relativePath ? item.relativePath : item.originalName;
+    const diskPath = typeof resolveDiskPath === 'function'
+      ? resolveDiskPath(item)
+      : (item.externalPath || path.join(uploadDir, item.storedName));
+    if (!diskPath || !fs.existsSync(diskPath)) continue;
+    let statSize = item.size || 0;
+    try {
+      const st = fs.statSync(diskPath);
+      if (!st.isFile()) continue;
+      statSize = st.size;
+    } catch (_) {
+      continue;
+    }
+    const rawPath = item.zipEntryPath || (item.relativePath ? item.relativePath : item.originalName);
     const entryName = deduplicateZipEntryName(rawPath, usedNames);
-    validEntries.push({ item, diskPath, entryName });
+    validEntries.push({ item, diskPath, entryName, statSize });
   }
 
   if (validEntries.length === 0) {
@@ -71,7 +139,8 @@ async function streamZipBundle(req, res, targetFiles, { uploadDir, onEntryDownlo
   }
 
   const stamp = new Date().toISOString().slice(0, 10);
-  const zipFilename = `局域网快传_${validEntries.length}个文件_${stamp}.zip`;
+  const safeLabel = archiveLabel ? `${archiveLabel}_` : '局域网快传_';
+  const zipFilename = `${safeLabel}${validEntries.length}个文件_${stamp}.zip`;
   const encodedZip = encodeURIComponent(zipFilename);
 
   res.writeHead(200, {
@@ -81,6 +150,7 @@ async function streamZipBundle(req, res, targetFiles, { uploadDir, onEntryDownlo
   });
 
   let offset = 0;
+  let archiveNeedsZip64 = Boolean(forceZip64) || validEntries.length >= UINT16_MAX;
   const centralRecords = [];
   let clientClosed = false;
   req.on('close', () => {
@@ -104,10 +174,20 @@ async function streamZipBundle(req, res, targetFiles, { uploadDir, onEntryDownlo
     const { dosDate, dosTime } = toDosDateTime(entry.item.uploadedAt);
     const localHeaderOffset = offset;
 
-    // Local file header: version 20, flags 0x0808 (Data Descriptor + UTF-8), method 8 (DEFLATE)
+    // Switch entry to 64-bit Data Descriptor & version 4.5 if statSize >= 4GB or offset >= 4GB or forceZip64
+    const entryUseZip64 = Boolean(forceZip64)
+      || entry.statSize >= UINT32_MAX
+      || localHeaderOffset >= UINT32_MAX;
+    if (entryUseZip64) archiveNeedsZip64 = true;
+
+    const versionNeeded = entryUseZip64 ? 45 : 20;
+
+    // Local file header: flags 0x0808 (Data Descriptor + UTF-8), method 8 (DEFLATE)
+    // For streaming ZIP64 with Data Descriptor (bit 3 set), LFH sizes stay 0 and extra can be omitted or minimal;
+    // standard extractors (Windows Explorer, 7-Zip, macOS Archive Utility, unzip) read 8-byte sizes from Data Descriptor when versionNeeded >= 45 & CDR carries ZIP64 extra.
     const lfh = Buffer.alloc(30);
     lfh.writeUInt32LE(0x04034b50, 0);
-    lfh.writeUInt16LE(20, 4);
+    lfh.writeUInt16LE(versionNeeded, 4);
     lfh.writeUInt16LE(0x0808, 6);
     lfh.writeUInt16LE(8, 8);
     lfh.writeUInt16LE(dosTime, 10);
@@ -151,33 +231,62 @@ async function streamZipBundle(req, res, targetFiles, { uploadDir, onEntryDownlo
     });
 
     const finalCrc = crc >>> 0;
-    const dd = Buffer.alloc(16);
-    dd.writeUInt32LE(0x08074b50, 0);
-    dd.writeUInt32LE(finalCrc, 4);
-    dd.writeUInt32LE(compressedSize >>> 0, 8);
-    dd.writeUInt32LE(uncompressedSize >>> 0, 12);
-    await writeChunk(dd);
+    const sizesOverflow = uncompressedSize >= UINT32_MAX || compressedSize >= UINT32_MAX;
+    const useZip64Descriptor = entryUseZip64 || sizesOverflow;
+    if (useZip64Descriptor) archiveNeedsZip64 = true;
+
+    if (useZip64Descriptor) {
+      // 24-byte ZIP64 Data Descriptor (8-byte compressed & uncompressed sizes)
+      const dd64 = Buffer.alloc(24);
+      dd64.writeUInt32LE(0x08074b50, 0);
+      dd64.writeUInt32LE(finalCrc, 4);
+      dd64.writeBigUInt64LE(BigInt(compressedSize), 8);
+      dd64.writeBigUInt64LE(BigInt(uncompressedSize), 16);
+      await writeChunk(dd64);
+    } else {
+      const dd = Buffer.alloc(16);
+      dd.writeUInt32LE(0x08074b50, 0);
+      dd.writeUInt32LE(finalCrc, 4);
+      dd.writeUInt32LE(compressedSize >>> 0, 8);
+      dd.writeUInt32LE(uncompressedSize >>> 0, 12);
+      await writeChunk(dd);
+    }
+
+    const needZip64Sizes = useZip64Descriptor;
+    const needZip64Offset = Boolean(forceZip64) || localHeaderOffset >= UINT32_MAX;
+    const cdrExtra = buildZip64ExtraField({
+      uncompressedSize,
+      compressedSize,
+      localHeaderOffset,
+      includeSizes: needZip64Sizes,
+      includeOffset: needZip64Offset
+    });
+    const cdrVersion = (needZip64Sizes || needZip64Offset) ? 45 : 20;
 
     const cdr = Buffer.alloc(46);
     cdr.writeUInt32LE(0x02014b50, 0);
-    cdr.writeUInt16LE(20, 4);
-    cdr.writeUInt16LE(20, 6);
+    cdr.writeUInt16LE(cdrVersion, 4);
+    cdr.writeUInt16LE(cdrVersion, 6);
     cdr.writeUInt16LE(0x0808, 8);
     cdr.writeUInt16LE(8, 10);
     cdr.writeUInt16LE(dosTime, 12);
     cdr.writeUInt16LE(dosDate, 14);
     cdr.writeUInt32LE(finalCrc, 16);
-    cdr.writeUInt32LE(compressedSize >>> 0, 20);
-    cdr.writeUInt32LE(uncompressedSize >>> 0, 24);
+    cdr.writeUInt32LE(needZip64Sizes ? UINT32_MAX : (compressedSize >>> 0), 20);
+    cdr.writeUInt32LE(needZip64Sizes ? UINT32_MAX : (uncompressedSize >>> 0), 24);
     cdr.writeUInt16LE(nameBuf.length, 28);
-    cdr.writeUInt16LE(0, 30);
+    cdr.writeUInt16LE(cdrExtra.length, 30);
     cdr.writeUInt16LE(0, 32);
     cdr.writeUInt16LE(0, 34);
     cdr.writeUInt16LE(0, 36);
     cdr.writeUInt32LE(0, 38);
-    cdr.writeUInt32LE(localHeaderOffset >>> 0, 42);
+    cdr.writeUInt32LE(needZip64Offset ? UINT32_MAX : (localHeaderOffset >>> 0), 42);
 
     centralRecords.push(cdr, nameBuf);
+    if (cdrExtra.length > 0) {
+      centralRecords.push(cdrExtra);
+    }
+
     if (typeof onEntryDownloaded === 'function') {
       onEntryDownloaded(entry.item);
     }
@@ -190,14 +299,42 @@ async function streamZipBundle(req, res, targetFiles, { uploadDir, onEntryDownlo
     }
     const cdSize = offset - cdOffset;
 
+    if (cdOffset >= UINT32_MAX || cdSize >= UINT32_MAX) {
+      archiveNeedsZip64 = true;
+    }
+
+    if (archiveNeedsZip64) {
+      const eocd64Offset = offset;
+      const { eocd64, locator } = buildZip64EndRecords({
+        entryCount: validEntries.length,
+        cdSize,
+        cdOffset,
+        eocd64Offset
+      });
+      await writeChunk(eocd64);
+      await writeChunk(locator);
+    }
+
     const eocd = Buffer.alloc(22);
     eocd.writeUInt32LE(0x06054b50, 0);
     eocd.writeUInt16LE(0, 4);
     eocd.writeUInt16LE(0, 6);
-    eocd.writeUInt16LE(validEntries.length, 8);
-    eocd.writeUInt16LE(validEntries.length, 10);
-    eocd.writeUInt32LE(cdSize >>> 0, 12);
-    eocd.writeUInt32LE(cdOffset >>> 0, 16);
+    eocd.writeUInt16LE(
+      validEntries.length >= UINT16_MAX ? UINT16_MAX : validEntries.length,
+      8
+    );
+    eocd.writeUInt16LE(
+      validEntries.length >= UINT16_MAX ? UINT16_MAX : validEntries.length,
+      10
+    );
+    eocd.writeUInt32LE(
+      (archiveNeedsZip64 && cdSize >= UINT32_MAX) ? UINT32_MAX : (cdSize >>> 0),
+      12
+    );
+    eocd.writeUInt32LE(
+      (archiveNeedsZip64 && cdOffset >= UINT32_MAX) ? UINT32_MAX : (cdOffset >>> 0),
+      16
+    );
     eocd.writeUInt16LE(0, 20);
 
     await writeChunk(eocd);
@@ -209,5 +346,7 @@ module.exports = {
   computeCrc32,
   toDosDateTime,
   deduplicateZipEntryName,
+  buildZip64ExtraField,
+  buildZip64EndRecords,
   streamZipBundle
 };

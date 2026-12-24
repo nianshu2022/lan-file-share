@@ -1,5 +1,6 @@
-# Dependencies
+# Dependencies & build artifacts
 node_modules/
+dist/
 
 # Runtime & user uploaded files (keep directory structure only)
 uploads/*

@@ -6,6 +6,9 @@ const { createSseService } = require('./services/sseService');
 const { createStateStore } = require('./store/stateStore');
 const { createAuthService } = require('./services/authService');
 const { createFileStreamService } = require('./services/fileStreamService');
+const { createUploadSessionService } = require('./services/uploadSessionService');
+const { createMdnsService } = require('./services/mdnsService');
+const { getLanInterfaces } = require('./services/networkService');
 const { createRequestHandler } = require('./routes/apiRouter');
 
 function createApp(configOverrides = {}) {
@@ -17,6 +20,7 @@ function createApp(configOverrides = {}) {
     metaPath: config.metaPath,
     trashRetentionMs: config.trashRetentionMs,
     expireSweepIntervalMs: config.expireSweepIntervalMs,
+    orphanTempMaxAgeMs: config.orphanTempMaxAgeMs,
     onFilesExpired: (expiredIds) => {
       sse.broadcastEvent('files-removed', { ids: expiredIds });
     }
@@ -24,13 +28,32 @@ function createApp(configOverrides = {}) {
 
   const auth = createAuthService({
     getSettings: () => store.state.settings,
-    adminKey: config.adminKey
+    adminKey: config.adminKey,
+    maxAttempts: config.pinMaxAttempts,
+    lockoutMs: config.pinLockoutMs
   });
 
   const fileStream = createFileStreamService({
-    uploadDir: config.uploadDir,
     store,
     sse
+  });
+
+  const uploadSessions = createUploadSessionService({
+    uploadDir: config.uploadDir,
+    store,
+    sse,
+    sessionTtlMs: config.uploadSessionTtlMs,
+    maxUploadSizeBytes: config.maxUploadSizeBytes,
+    minFreeDiskBytes: config.minFreeDiskBytes
+  });
+
+  const mdns = createMdnsService({
+    enabled: config.mdnsEnabled,
+    getPrimaryIp: () => {
+      const ifaces = getLanInterfaces();
+      const physical = ifaces.filter((i) => !i.isVirtual);
+      return (physical[0] || ifaces[0])?.address || '127.0.0.1';
+    }
   });
 
   let activePort = config.defaultPort;
@@ -41,6 +64,8 @@ function createApp(configOverrides = {}) {
     auth,
     sse,
     fileStream,
+    uploadSessions,
+    mdns,
     getActivePort: () => activePort
   });
 
@@ -54,10 +79,13 @@ function createApp(configOverrides = {}) {
     if (typeof addr === 'object' && addr && addr.port) {
       activePort = addr.port;
     }
+    mdns.start();
   });
 
   function close() {
     return new Promise((resolve) => {
+      mdns.stop();
+      uploadSessions.dispose();
       sse.closeAll();
       store.dispose();
       if (!server.listening) {
@@ -74,6 +102,8 @@ function createApp(configOverrides = {}) {
     store,
     sse,
     auth,
+    uploadSessions,
+    mdns,
     getActivePort: () => activePort,
     close
   };

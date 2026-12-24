@@ -9,6 +9,7 @@ function createStateStore({
   metaPath,
   trashRetentionMs = 6500,
   expireSweepIntervalMs = 20000,
+  orphanTempMaxAgeMs = 30 * 60 * 1000,
   onFilesExpired = null
 }) {
   if (!fs.existsSync(uploadDir)) {
@@ -31,6 +32,40 @@ function createStateStore({
   const pendingTrash = new Map();
   let sweepTimer = null;
 
+  function resolveItemDiskPath(file) {
+    if (!file) return '';
+    if (file.externalPath) return file.externalPath;
+    if (file.storedName) return path.join(uploadDir, file.storedName);
+    return '';
+  }
+
+  function unlinkPhysicalFileIfManaged(file) {
+    if (!file || file.isMounted || file.externalPath || !file.storedName) return;
+    fs.unlink(path.join(uploadDir, file.storedName), () => {});
+  }
+
+  function cleanupOrphanTempFiles(maxAgeMs = orphanTempMaxAgeMs) {
+    const cleaned = [];
+    try {
+      const now = Date.now();
+      const entries = fs.readdirSync(uploadDir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isFile()) continue;
+        const isTempUpload = entry.name.startsWith('.uploading_') || entry.name.startsWith('.chunk_');
+        if (!isTempUpload) continue;
+        const fullPath = path.join(uploadDir, entry.name);
+        try {
+          const stats = fs.statSync(fullPath);
+          if (maxAgeMs <= 0 || now - stats.mtimeMs >= maxAgeMs) {
+            fs.unlinkSync(fullPath);
+            cleaned.push(entry.name);
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return cleaned;
+  }
+
   function saveState() {
     try {
       const tmpPath = `${resolvedMetaPath}.tmp`;
@@ -49,8 +84,14 @@ function createStateStore({
           state.settings = { ...state.settings, ...(raw.settings || {}) };
           if (Array.isArray(raw.files)) {
             state.files = raw.files.filter((f) => {
-              if (!f || !f.storedName) return false;
-              return fs.existsSync(path.join(uploadDir, f.storedName));
+              if (!f) return false;
+              const diskPath = resolveItemDiskPath(f);
+              if (!diskPath) return false;
+              try {
+                return fs.statSync(diskPath).isFile();
+              } catch (_) {
+                return false;
+              }
             });
           }
           if (Array.isArray(raw.clips)) {
@@ -70,7 +111,7 @@ function createStateStore({
     state.files = state.files.filter((f) => {
       if (f.expiresAt && now >= f.expiresAt) {
         expiredIds.push(f.id);
-        fs.unlink(path.join(uploadDir, f.storedName), () => {});
+        unlinkPhysicalFileIfManaged(f);
         return false;
       }
       return true;
@@ -112,7 +153,7 @@ function createStateStore({
       if (!record) return;
       pendingTrash.delete(trashToken);
       for (const entry of record.entries) {
-        fs.unlink(path.join(uploadDir, entry.file.storedName), () => {});
+        unlinkPhysicalFileIfManaged(entry.file);
       }
     }, trashRetentionMs);
     timer.unref?.();
@@ -146,12 +187,16 @@ function createStateStore({
     pendingTrash.clear();
   }
 
+  cleanupOrphanTempFiles(orphanTempMaxAgeMs);
   loadState();
   startExpirationSweep();
 
   return {
     state,
     uploadDir,
+    resolveItemDiskPath,
+    unlinkPhysicalFileIfManaged,
+    cleanupOrphanTempFiles,
     loadState,
     saveState,
     sweepExpiredFiles,

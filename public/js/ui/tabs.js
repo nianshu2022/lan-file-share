@@ -54,6 +54,14 @@ export function renderStats() {
   rollNumber(el.statDownloadCount, totalDownloads);
   rollNumber(el.statClipCount, totalClips);
 
+  if (appState.disk && appState.disk.totalBytes > 0) {
+    el.statDiskFree.textContent = formatBytes(appState.disk.freeBytes);
+    el.statDiskTotal.textContent = `/ ${formatBytes(appState.disk.totalBytes)}`;
+  } else {
+    el.statDiskFree.textContent = '充足';
+    el.statDiskTotal.textContent = '流式直传';
+  }
+
   el.tabFilesCount.textContent = String(totalFiles);
   el.tabClipsCount.textContent = String(totalClips);
 

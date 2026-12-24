@@ -3,6 +3,12 @@
 const fs = require('fs');
 const { getMimeType } = require('./fileUtils');
 
+let seaModule = null;
+try {
+  // eslint-disable-next-line global-require
+  seaModule = require('node:sea');
+} catch (_) {}
+
 function getClientIp(req) {
   const raw = req.socket?.remoteAddress || '';
   return raw.replace(/^::ffff:/, '');
@@ -72,7 +78,32 @@ function readJsonBody(req, maxBytes = 256 * 1024) {
   });
 }
 
-function serveStaticFile(req, res, filePath) {
+function serveStaticFile(req, res, filePath, seaAssetKey = '') {
+  // Support embedded static assets when running as a Node.js Single Executable Application (SEA)
+  if (seaAssetKey && seaModule && typeof seaModule.isSea === 'function' && seaModule.isSea()) {
+    try {
+      const rawBuf = Buffer.from(seaModule.getRawAsset(seaAssetKey));
+      const etag = `W/"sea-${rawBuf.length}"`;
+      if (req.headers['if-none-match'] === etag) {
+        res.writeHead(304);
+        res.end();
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': getMimeType(seaAssetKey),
+        'Content-Length': rawBuf.length,
+        'Cache-Control': 'no-cache',
+        ETag: etag
+      });
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      res.end(rawBuf);
+      return;
+    } catch (_) {}
+  }
+
   fs.stat(filePath, (err, stats) => {
     if (err || !stats.isFile()) {
       sendJson(res, 404, { error: '页面不存在' });

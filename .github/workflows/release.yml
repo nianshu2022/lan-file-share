@@ -1,0 +1,86 @@
+name: Build Single-File Executables
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-sea:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: lan-file-share-win-x64.exe
+            is_windows: true
+          - os: ubuntu-latest
+            artifact: lan-file-share-linux-x64
+            is_windows: false
+          - os: macos-latest
+            artifact: lan-file-share-macos-arm64
+            is_windows: false
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies & run tests
+        run: |
+          npm ci
+          npm test
+
+      - name: Bundle CJS & generate SEA blob
+        run: |
+          npm run build:bundle
+          node --experimental-sea-config dist/sea-config.json
+
+      - name: Inject SEA blob into standalone executable (Windows)
+        if: matrix.is_windows
+        shell: pwsh
+        run: |
+          Copy-Item (Get-Command node).Source "dist/${{ matrix.artifact }}"
+          $signtool = Get-Command signtool -ErrorAction SilentlyContinue
+          if ($signtool) { & $signtool.Source remove /s "dist/${{ matrix.artifact }}" }
+          npx --yes postject "dist/${{ matrix.artifact }}" NODE_SEA_BLOB dist/sea-prep.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+
+      - name: Inject SEA blob into standalone executable (Linux / macOS)
+        if: ${{ !matrix.is_windows }}
+        shell: bash
+        run: |
+          cp "$(command -v node)" "dist/${{ matrix.artifact }}"
+          if [[ "${{ runner.os }}" == "macOS" ]]; then
+            codesign --remove-signature "dist/${{ matrix.artifact }}" || true
+          fi
+          npx --yes postject "dist/${{ matrix.artifact }}" NODE_SEA_BLOB dist/sea-prep.blob \
+            --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2 \
+            $( [[ "${{ runner.os }}" == "macOS" ]] && echo "--macho-segment-name NODE_SEA" )
+          if [[ "${{ runner.os }}" == "macOS" ]]; then
+            codesign --sign - "dist/${{ matrix.artifact }}" || true
+          fi
+          chmod +x "dist/${{ matrix.artifact }}"
+
+      - name: Upload executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}
+
+      - name: Publish to GitHub Release (on version tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/${{ matrix.artifact }}
+          generate_release_notes: true

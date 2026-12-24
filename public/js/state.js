@@ -4,6 +4,10 @@ export const appState = {
   authorized: true,
   port: 8080,
   hostname: '',
+  mdnsDomain: '',
+  mdnsAlias: 'lan-share.local',
+  mdnsActive: false,
+  disk: null,
   selectedIp: '127.0.0.1',
   interfaces: [],
   devices: [],
@@ -18,7 +22,8 @@ export const appState = {
   activeCategory: 'all',
   filterKeyword: '',
   sortBy: 'newest',
-  viewMode: localStorage.getItem('lfs_view_mode') || 'list', // 'list' | 'grid'
+  viewMode: localStorage.getItem('lfs_view_mode') || 'list', // 'list' | 'grid' | 'tree'
+  currentFolder: '', // relative directory prefix when viewMode === 'tree', e.g. 'project/docs'
   selectedIds: new Set(),
   lastClickedId: null,
   previewCurrentId: null,
@@ -57,6 +62,9 @@ export const el = {
   statDownloadCount: document.getElementById('statDownloadCount'),
   statClipCount: document.getElementById('statClipCount'),
   statClipTile: document.getElementById('statClipTile'),
+  statDiskTile: document.getElementById('statDiskTile'),
+  statDiskFree: document.getElementById('statDiskFree'),
+  statDiskTotal: document.getElementById('statDiskTotal'),
 
   hostControlColumn: document.getElementById('hostControlColumn'),
   btnZoomMainQr: document.getElementById('btnZoomMainQr'),
@@ -64,6 +72,9 @@ export const el = {
   ipSelector: document.getElementById('ipSelector'),
   shareUrlDisplay: document.getElementById('shareUrlDisplay'),
   btnCopyMainUrl: document.getElementById('btnCopyMainUrl'),
+  mdnsDomainBox: document.getElementById('mdnsDomainBox'),
+  mdnsUrlDisplay: document.getElementById('mdnsUrlDisplay'),
+  btnCopyMdnsUrl: document.getElementById('btnCopyMdnsUrl'),
   virtualIpWarn: document.getElementById('virtualIpWarn'),
 
   toggleGuestUpload: document.getElementById('toggleGuestUpload'),
@@ -92,6 +103,10 @@ export const el = {
   btnPickFolder: document.getElementById('btnPickFolder'),
   selectMaxDl: document.getElementById('selectMaxDl'),
   selectExpireMin: document.getElementById('selectExpireMin'),
+  btnToggleMountBar: document.getElementById('btnToggleMountBar'),
+  mountLocalCollapse: document.getElementById('mountLocalCollapse'),
+  mountPathInput: document.getElementById('mountPathInput'),
+  btnConfirmMount: document.getElementById('btnConfirmMount'),
   uploadQueue: document.getElementById('uploadQueue'),
 
   categoryChips: document.getElementById('categoryChips'),
@@ -100,7 +115,11 @@ export const el = {
   sortSelect: document.getElementById('sortSelect'),
   btnViewList: document.getElementById('btnViewList'),
   btnViewGrid: document.getElementById('btnViewGrid'),
+  btnViewTree: document.getElementById('btnViewTree'),
   btnClearAll: document.getElementById('btnClearAll'),
+  folderBreadcrumbBar: document.getElementById('folderBreadcrumbBar'),
+  folderBreadcrumbTrail: document.getElementById('folderBreadcrumbTrail'),
+  btnDownloadCurrentFolderZip: document.getElementById('btnDownloadCurrentFolderZip'),
 
   skeletonList: document.getElementById('skeletonList'),
   emptyState: document.getElementById('emptyState'),
@@ -128,6 +147,7 @@ export const el = {
   qrModalBackdrop: document.getElementById('qrModalBackdrop'),
   qrModalPanel: document.getElementById('qrModalPanel'),
   qrModalTitle: document.getElementById('qrModalTitle'),
+  qrModalSub: document.getElementById('qrModalSub'),
   qrSvgBox: document.getElementById('qrSvgBox'),
   qrModalUrl: document.getElementById('qrModalUrl'),
   btnCopyModalUrl: document.getElementById('btnCopyModalUrl'),
@@ -149,6 +169,11 @@ export function getBaseOriginForShare() {
     return `http://${appState.selectedIp}:${appState.port}`;
   }
   return window.location.origin;
+}
+
+export function getMdnsOriginForShare() {
+  const domain = appState.mdnsDomain || appState.mdnsAlias || 'lan-share.local';
+  return `http://${domain}:${appState.port}`;
 }
 
 export function buildDirectDownloadUrl(file) {

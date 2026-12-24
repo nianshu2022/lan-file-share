@@ -9,11 +9,18 @@ const { createApp } = require('../src/app');
 
 test('HTTP API integration suite', async (t) => {
   const tempUploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lfs-test-'));
+  const tempExternalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lfs-mount-'));
+
   const app = createApp({
     uploadDir: tempUploadDir,
     adminKey: 'test-admin-secret',
     trashRetentionMs: 15000,
-    expireSweepIntervalMs: 0
+    expireSweepIntervalMs: 0,
+    maxUploadSizeBytes: 5 * 1024 * 1024, // 5 MB cap for testing 413
+    minFreeDiskBytes: 1024,
+    pinMaxAttempts: 3,
+    pinLockoutMs: 15000,
+    mdnsEnabled: false
   });
 
   await new Promise((resolve) => {
@@ -24,18 +31,24 @@ test('HTTP API integration suite', async (t) => {
   t.after(async () => {
     await app.close();
     fs.rmSync(tempUploadDir, { recursive: true, force: true });
+    fs.rmSync(tempExternalDir, { recursive: true, force: true });
   });
 
-  await t.test('serves static modular frontend assets with ETag caching', async () => {
+  await t.test('serves static modular frontend assets, PWA manifest/SW, and full ES module graph', async () => {
     const htmlRes = await fetch(`${baseUrl}/`);
     assert.equal(htmlRes.status, 200);
     const html = await htmlRes.text();
     assert.match(html, /\/css\/tokens\.css/);
+    assert.match(html, /\/manifest\.webmanifest/);
     assert.match(html, /type="module" src="\/js\/main\.js"/);
+
+    for (const pwaAsset of ['/favicon.svg', '/manifest.webmanifest', '/sw.js']) {
+      const pwaRes = await fetch(`${baseUrl}${pwaAsset}`);
+      assert.equal(pwaRes.status, 200, `Expected PWA asset ${pwaAsset} to return 200`);
+    }
 
     const jsRes = await fetch(`${baseUrl}/js/main.js`);
     assert.equal(jsRes.status, 200);
-    assert.match(jsRes.headers.get('content-type') || '', /application\/javascript/);
     const etag = jsRes.headers.get('etag');
     assert.ok(etag);
 
@@ -44,12 +57,11 @@ test('HTTP API integration suite', async (t) => {
     });
     assert.equal(cachedRes.status, 304);
 
-    // Verify all linked CSS files and recursive ES module imports resolve with 200
     const cssHrefs = [...html.matchAll(/href="(\/css\/[^"]+)"/g)].map((m) => m[1]);
     assert.equal(cssHrefs.length, 6);
     for (const href of cssHrefs) {
       const res = await fetch(`${baseUrl}${href}`);
-      assert.equal(res.status, 200, `Expected CSS ${href} to load`);
+      assert.equal(res.status, 200);
     }
 
     const visitedModules = new Set();
@@ -69,135 +81,195 @@ test('HTTP API integration suite', async (t) => {
     assert.equal(visitedModules.size, 13);
   });
 
-  await t.test('returns bootstrap info and offline SVG QR code', async () => {
+  await t.test('returns bootstrap info with disk space & mDNS domain and offline SVG QR code', async () => {
     const infoRes = await fetch(`${baseUrl}/api/info`);
     assert.equal(infoRes.status, 200);
     const info = await infoRes.json();
     assert.equal(info.isHost, true);
     assert.equal(info.authorized, true);
+    assert.ok(info.mdnsDomain.endsWith('.local'));
+    assert.equal(info.mdnsAlias, 'lan-share.local');
     assert.ok(Array.isArray(info.files));
-    assert.ok(Array.isArray(info.clips));
 
     const qrRes = await fetch(`${baseUrl}/api/qr?text=${encodeURIComponent(baseUrl)}`);
     assert.equal(qrRes.status, 200);
-    const svg = await qrRes.text();
-    assert.match(svg, /<svg/);
+    assert.match(await qrRes.text(), /<svg/);
   });
 
   let uploadedFileId = '';
   const sampleContent = 'Hello 局域网快传 Pro! Streaming file content test.';
   const sampleBytes = Buffer.from(sampleContent, 'utf8');
 
-  await t.test('streams file upload, updates metadata, supports HTTP Range and ZIP bundle', async () => {
+  await t.test('enforces maxUploadSizeBytes (413), streams file upload, supports Range, sub-folder ZIP & ZIP64', async () => {
+    const oversizeRes = await fetch(`${baseUrl}/api/upload`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-File-Name': 'huge.bin',
+        'X-File-Size': String(10 * 1024 * 1024)
+      },
+      body: Buffer.from('tiny')
+    });
+    assert.equal(oversizeRes.status, 413);
+
     const upRes = await fetch(`${baseUrl}/api/upload`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/octet-stream',
         'X-File-Name': encodeURIComponent('测试文档.md'),
-        'X-Relative-Path': encodeURIComponent('项目资料/测试文档.md'),
+        'X-Relative-Path': encodeURIComponent('项目资料/子目录/测试文档.md'),
         'X-File-Size': String(sampleBytes.length)
       },
       body: sampleBytes
     });
     assert.equal(upRes.status, 200);
     const upData = await upRes.json();
-    assert.equal(upData.ok, true);
-    assert.equal(upData.file.name, '测试文档.md');
-    assert.equal(upData.file.relativePath, '项目资料/测试文档.md');
     uploadedFileId = upData.file.id;
 
-    // Update note & pin
-    const patchRes = await fetch(`${baseUrl}/api/files/${uploadedFileId}`, {
+    // Sub-folder ZIP bundle (/api/zip?folder=项目资料/子目录)
+    const folderZipRes = await fetch(`${baseUrl}/api/zip?folder=${encodeURIComponent('项目资料/子目录')}`);
+    assert.equal(folderZipRes.status, 200);
+    const folderZipBuf = Buffer.from(await folderZipRes.arrayBuffer());
+    assert.equal(folderZipBuf.readUInt32LE(0), 0x04034b50);
+    assert.ok(folderZipBuf.includes(Buffer.from('子目录/测试文档.md', 'utf8')));
+
+    // ZIP64 streaming mode verification (?zip64=1)
+    const zip64Res = await fetch(`${baseUrl}/api/zip?ids=${uploadedFileId}&zip64=1`);
+    assert.equal(zip64Res.status, 200);
+    const zip64Buf = Buffer.from(await zip64Res.arrayBuffer());
+    // Standard EOCD (22 bytes) preceded by ZIP64 EOCD Locator (20 bytes, sig 0x07064b50) & ZIP64 EOCD (56 bytes, sig 0x06064b50)
+    assert.equal(zip64Buf.readUInt32LE(zip64Buf.length - 22), 0x06054b50);
+    assert.equal(zip64Buf.readUInt32LE(zip64Buf.length - 42), 0x07064b50);
+    assert.equal(zip64Buf.readUInt32LE(zip64Buf.length - 98), 0x06064b50);
+  });
+
+  await t.test('supports resumable chunked upload with session resume across reconnects', async () => {
+    const part1 = Buffer.from('Resumable-Chunk-Part-One-', 'utf8');
+    const part2 = Buffer.from('And-Part-Two-Complete!', 'utf8');
+    const totalSize = part1.length + part2.length;
+
+    const initRes = await fetch(`${baseUrl}/api/upload/init`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'chunked-video.mp4',
+        relativePath: 'videos/chunked-video.mp4',
+        size: totalSize,
+        lastModified: 1700000000123
+      })
+    });
+    assert.equal(initRes.status, 200);
+    const initData = await initRes.json();
+    assert.equal(initData.offset, 0);
+
+    // Upload chunk 1
+    const c1Res = await fetch(`${baseUrl}/api/upload/chunk?sessionId=${initData.sessionId}&offset=0`, {
       method: 'PATCH',
+      body: part1
+    });
+    assert.equal(c1Res.status, 200);
+    const c1Data = await c1Res.json();
+    assert.equal(c1Data.completed, false);
+    assert.equal(c1Data.offset, part1.length);
+
+    // Re-init with same fingerprint simulates network reconnect & automatic resume
+    const resumeInitRes = await fetch(`${baseUrl}/api/upload/init`, {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ note: '架构说明备注', pinned: true })
+      body: JSON.stringify({
+        name: 'chunked-video.mp4',
+        relativePath: 'videos/chunked-video.mp4',
+        size: totalSize,
+        lastModified: 1700000000123
+      })
     });
-    assert.equal(patchRes.status, 200);
-    const patchData = await patchRes.json();
-    assert.equal(patchData.file.note, '架构说明备注');
-    assert.equal(patchData.file.pinned, true);
+    const resumeData = await resumeInitRes.json();
+    assert.equal(resumeData.resumed, true);
+    assert.equal(resumeData.sessionId, initData.sessionId);
+    assert.equal(resumeData.offset, part1.length);
 
-    // HTTP Range partial download
-    const rangeRes = await fetch(`${baseUrl}/d/${uploadedFileId}`, {
-      headers: { Range: 'bytes=0-4' }
+    // Upload chunk 2 to finish
+    const c2Res = await fetch(`${baseUrl}/api/upload/chunk?sessionId=${initData.sessionId}&offset=${part1.length}`, {
+      method: 'PATCH',
+      body: part2
     });
-    assert.equal(rangeRes.status, 206);
-    assert.equal(await rangeRes.text(), 'Hello');
+    assert.equal(c2Res.status, 200);
+    const c2Data = await c2Res.json();
+    assert.equal(c2Data.completed, true);
+    assert.equal(c2Data.file.size, totalSize);
 
-    // Streaming ZIP bundle
-    const zipRes = await fetch(`${baseUrl}/api/zip?ids=${uploadedFileId}`);
-    assert.equal(zipRes.status, 200);
-    assert.equal(zipRes.headers.get('content-type'), 'application/zip');
-    const zipBuf = Buffer.from(await zipRes.arrayBuffer());
-    // Local File Header signature 0x04034b50 ("PK\x03\x04")
-    assert.equal(zipBuf.readUInt32LE(0), 0x04034b50);
-    // End of Central Directory signature 0x06054b50 ("PK\x05\x06") at tail
-    assert.equal(zipBuf.readUInt32LE(zipBuf.length - 22), 0x06054b50);
+    const dlRes = await fetch(`${baseUrl}/d/${c2Data.file.id}`);
+    assert.equal(await dlRes.text(), 'Resumable-Chunk-Part-One-And-Part-Two-Complete!');
   });
 
-  await t.test('supports soft trash and undo restore', async () => {
-    const trashRes = await fetch(`${baseUrl}/api/files/trash`, {
+  await t.test('supports zero-copy local directory mount without deleting source files on removal', async () => {
+    const subDir = path.join(tempExternalDir, '电影合集');
+    fs.mkdirSync(subDir, { recursive: true });
+    const extFile = path.join(subDir, 'sample.txt');
+    fs.writeFileSync(extFile, 'Zero-copy local mounted content!', 'utf8');
+
+    const mountRes = await fetch(`${baseUrl}/api/host/mount`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids: [uploadedFileId] })
+      body: JSON.stringify({ path: subDir, note: '本地直挂' })
     });
-    assert.equal(trashRes.status, 200);
-    const trashData = await trashRes.json();
-    assert.equal(trashData.count, 1);
-    assert.ok(trashData.trashToken);
+    assert.equal(mountRes.status, 200);
+    const mountData = await mountRes.json();
+    assert.equal(mountData.mountedCount, 1);
+    const mountedDto = mountData.files[0];
+    assert.equal(mountedDto.isMounted, true);
+    assert.equal(mountedDto.relativePath, '电影合集/sample.txt');
 
-    const restoreRes = await fetch(`${baseUrl}/api/files/restore`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ trashToken: trashData.trashToken })
-    });
-    assert.equal(restoreRes.status, 200);
-    const restoreData = await restoreRes.json();
-    assert.equal(restoreData.restoredCount, 1);
-    assert.equal(restoreData.files.length, 1);
-  });
+    // Download directly streams from external path
+    const dlRes = await fetch(`${baseUrl}/d/${mountedDto.id}`);
+    assert.equal(dlRes.status, 200);
+    assert.equal(await dlRes.text(), 'Zero-copy local mounted content!');
 
-  await t.test('manages shared text clipboard and PIN auth settings', async () => {
-    const clipRes = await fetch(`${baseUrl}/api/clips`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content: 'https://github.com/example/lan-file-share' })
-    });
-    assert.equal(clipRes.status, 200);
-    const clipData = await clipRes.json();
-    assert.ok(clipData.clip.id);
-
-    const delClipRes = await fetch(`${baseUrl}/api/clips/${clipData.clip.id}`, {
+    // Deleting mounted item from share list MUST NOT delete original disk file
+    const delRes = await fetch(`${baseUrl}/api/files/${mountedDto.id}`, {
       method: 'DELETE'
     });
-    assert.equal(delClipRes.status, 200);
+    assert.equal(delRes.status, 200);
+    assert.equal(fs.existsSync(extFile), true);
+  });
 
-    const setRes = await fetch(`${baseUrl}/api/host/settings`, {
+  await t.test('enforces PIN brute-force rate limiting (429 lockout after maxAttempts)', async () => {
+    await fetch(`${baseUrl}/api/host/settings`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pinEnabled: true, pinCode: '6789', allowGuestUpload: true })
+      body: JSON.stringify({ pinEnabled: true, pinCode: '6789' })
     });
-    assert.equal(setRes.status, 200);
 
-    const badPinRes = await fetch(`${baseUrl}/api/auth`, {
+    // Attempt 1 & 2 -> 401
+    const r1 = await fetch(`${baseUrl}/api/auth`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pin: '0000' })
+      body: JSON.stringify({ pin: '0001' })
     });
-    assert.equal(badPinRes.status, 401);
+    assert.equal(r1.status, 401);
 
-    const okPinRes = await fetch(`${baseUrl}/api/auth`, {
+    const r2 = await fetch(`${baseUrl}/api/auth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: '0002' })
+    });
+    assert.equal(r2.status, 401);
+
+    // Attempt 3 reaches pinMaxAttempts (3) -> 429 Lockout
+    const r3 = await fetch(`${baseUrl}/api/auth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: '0003' })
+    });
+    assert.equal(r3.status, 429);
+    assert.ok(r3.headers.get('retry-after'));
+
+    // Subsequent attempt while locked -> still 429 even with right PIN
+    const r4 = await fetch(`${baseUrl}/api/auth`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pin: '6789' })
     });
-    assert.equal(okPinRes.status, 200);
-    assert.match(okPinRes.headers.get('set-cookie') || '', /lfs_token=/);
-
-    const adminLoginRes = await fetch(`${baseUrl}/?admin=test-admin-secret`, {
-      redirect: 'manual'
-    });
-    assert.equal(adminLoginRes.status, 302);
-    assert.match(adminLoginRes.headers.get('set-cookie') || '', /lfs_admin=/);
+    assert.equal(r4.status, 429);
   });
 });

@@ -3,7 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="局域网快传" />
   <title>局域网快传 · Wi-Fi 文件与剪贴板协作台</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="stylesheet" href="/css/tokens.css" />
   <link rel="stylesheet" href="/css/layout.css" />
   <link rel="stylesheet" href="/css/components.css" />
@@ -76,7 +81,7 @@
 
           <!-- 本机快捷操作 -->
           <div id="hostHeaderActions" class="host-actions hidden">
-            <button id="btnOpenFolder" class="btn btn-ghost btn-sm" type="button" title="在资源管理器打开保存目录">
+            <button id="btnOpenFolder" class="btn btn-ghost btn-sm" type="button" title="在系统文件管理器打开保存目录">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z"/>
               </svg>
@@ -127,8 +132,8 @@
 
       <!-- 主工作区 -->
       <div id="workspaceArea" class="workspace-wrapper hidden">
-        <!-- 顶部实时统计概览条 -->
-        <section class="stats-strip" aria-label="共享概览统计">
+        <!-- 顶部实时统计概览条（含磁盘可用空间） -->
+        <section class="stats-strip stats-strip-4" aria-label="共享概览统计">
           <div class="stat-tile">
             <span class="stat-label">当前共享文件</span>
             <div class="stat-value-row">
@@ -148,6 +153,13 @@
             <div class="stat-value-row">
               <strong id="statClipCount" class="stat-num tabular">0</strong>
               <span class="stat-unit stat-link-hint">条文本/链接 →</span>
+            </div>
+          </div>
+          <div class="stat-tile" id="statDiskTile">
+            <span class="stat-label">主机可用磁盘空间</span>
+            <div class="stat-value-row">
+              <strong id="statDiskFree" class="stat-num stat-num-sm tabular">--</strong>
+              <span id="statDiskTotal" class="stat-unit">读取中</span>
             </div>
           </div>
         </section>
@@ -196,6 +208,16 @@
                 </button>
               </div>
 
+              <!-- 免输 IP 局域网 mDNS 域名 -->
+              <div id="mdnsDomainBox" class="mdns-domain-row">
+                <span class="mdns-badge">mDNS</span>
+                <code id="mdnsUrlDisplay" class="mdns-url-code">http://lan-share.local:8080</code>
+                <button id="btnCopyMdnsUrl" type="button" class="btn-text-mini btn-copy">
+                  <span class="copy-state copy-idle">复制域名</span>
+                  <span class="copy-state copy-done" aria-hidden="true">✓ 已复制</span>
+                </button>
+              </div>
+
               <div id="virtualIpWarn" class="inline-warn hidden">
                 当前选中的是代理/虚拟网卡，同事无法访问，请切换为 <strong>Wi-Fi</strong> 或 <strong>移动热点</strong> 地址。
               </div>
@@ -218,7 +240,7 @@
                   <div class="setting-row" id="rowPinProtect">
                     <div class="setting-info">
                       <span class="setting-name">访问提取码保护</span>
-                      <span class="setting-sub">同事需输入 4 位数字才可查看与下载</span>
+                      <span class="setting-sub">同事需输入 4 位数字才可查看（含防爆破锁定）</span>
                     </div>
                     <button id="togglePinProtect" type="button" role="switch" aria-checked="false" class="jelly-switch" aria-label="访问提取码保护">
                       <span class="switch-thumb"></span>
@@ -251,8 +273,8 @@
                   <div class="collapse-inner">
                     <ol class="troubleshoot-list">
                       <li>避免选 <code>198.18.x.x</code> 等代理虚拟网卡，优先选 <code>192.168.x.x</code>。</li>
-                      <li>双击项目 <code>scripts</code> 目录下的 <strong>放行防火墙端口.bat</strong> 一键放行 Windows 防火墙。</li>
-                      <li>若公司路由器开启了「AP 隔离」，打开 Windows 设置 → <strong>移动热点</strong> 让同事直连电脑热点（<code>192.168.137.1</code>）。</li>
+                      <li>运行项目 <code>scripts</code> 目录下的防火墙放行脚本一键放行端口。</li>
+                      <li>若公司路由器开启了「AP 隔离」，打开系统 <strong>移动热点</strong> 让同事直连电脑热点（<code>192.168.137.1</code>）。</li>
                     </ol>
                   </div>
                 </div>
@@ -313,7 +335,7 @@
                   </div>
                   <div class="drop-text-group">
                     <p class="drop-title">拖拽文件或整个文件夹到这里，或直接 <code>Ctrl + V</code> 粘贴</p>
-                    <p class="drop-sub">GB 级流式直传不占内存 · 上传完成同事端实时弹出</p>
+                    <p class="drop-sub">大文件自动分片断点续传 · 支持超 4GB ZIP64 流式打包</p>
                   </div>
                   <div class="drop-btn-group">
                     <button id="btnPickFiles" type="button" class="btn btn-primary btn-sm">选择文件</button>
@@ -321,7 +343,7 @@
                   </div>
                 </div>
 
-                <!-- 上传附加策略栏（有效期 / 阅后即焚限次下载） -->
+                <!-- 上传附加策略栏 + 本机零拷贝路径挂载开关 -->
                 <div class="upload-policy-bar">
                   <div class="policy-item">
                     <label for="selectMaxDl" class="policy-label">下载次数限制：</label>
@@ -340,6 +362,23 @@
                       <option value="60">1 小时后清理</option>
                       <option value="480">8 小时后清理</option>
                     </select>
+                  </div>
+                  <button id="btnToggleMountBar" type="button" class="btn-mount-toggle hidden" aria-expanded="false">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                    </svg>
+                    <span>零拷贝挂载本地路径</span>
+                  </button>
+                </div>
+
+                <!-- 房主专享：零拷贝挂载本地文件/文件夹折叠栏 -->
+                <div id="mountLocalCollapse" class="collapse-grid">
+                  <div class="collapse-inner">
+                    <div class="mount-local-box">
+                      <input id="mountPathInput" type="text" class="mount-path-input" placeholder="粘贴本机大文件或文件夹路径（如 D:\Movies\demo.mp4），不复制硬盘直接流式共享…" />
+                      <button id="btnConfirmMount" type="button" class="btn btn-tonal btn-sm">直接挂载</button>
+                    </div>
                   </div>
                 </div>
 
@@ -360,7 +399,7 @@
                     <button type="button" data-cat="code" class="chip">代码</button>
                   </div>
 
-                  <!-- 搜索 + 排序 + 视图切换 -->
+                  <!-- 搜索 + 排序 + 视图切换（平铺列表 / 网格卡片 / 文件夹层级） -->
                   <div class="files-right-tools">
                     <div class="search-wrap">
                       <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -378,7 +417,7 @@
                     </select>
 
                     <div class="view-toggle" role="group" aria-label="视图切换">
-                      <button id="btnViewList" type="button" class="view-btn is-active" title="列表视图" aria-label="列表视图">
+                      <button id="btnViewList" type="button" class="view-btn is-active" title="平铺列表视图" aria-label="列表视图">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                           <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
                           <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
@@ -390,11 +429,24 @@
                           <rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>
                         </svg>
                       </button>
+                      <button id="btnViewTree" type="button" class="view-btn" title="文件夹目录树视图" aria-label="文件夹视图">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z"/>
+                        </svg>
+                      </button>
                     </div>
 
                     <button id="btnClearAll" type="button" class="btn btn-danger-ghost btn-sm hidden">清空</button>
                   </div>
                 </div>
+
+                <!-- 文件夹层级面包屑导航条 -->
+                <nav id="folderBreadcrumbBar" class="folder-breadcrumb-bar hidden" aria-label="文件夹路径导航">
+                  <div id="folderBreadcrumbTrail" class="breadcrumb-trail"></div>
+                  <a id="btnDownloadCurrentFolderZip" href="/api/zip" class="btn btn-tonal btn-sm breadcrumb-zip-btn hidden">
+                    下载当前文件夹 (.zip)
+                  </a>
+                </nav>
 
                 <!-- 骨架屏 -->
                 <div id="skeletonList" class="skeleton-list">
@@ -416,7 +468,7 @@
                   <p id="emptyDesc" class="empty-desc">拖入上方区域即可开始局域网高速分享</p>
                 </div>
 
-                <!-- 文件列表 / 网格容器 -->
+                <!-- 文件列表 / 网格 / 目录树容器 -->
                 <ul id="fileList" class="file-list view-list" aria-live="polite"></ul>
               </div>
             </div>
@@ -496,7 +548,7 @@
       <div class="modal-url-row">
         <code id="qrModalUrl" class="modal-url-code"></code>
         <button id="btnCopyModalUrl" type="button" class="btn btn-primary btn-sm btn-copy">
-          <span class="copy-state copy-idle">复制链接</span>
+          <span class="copy-state copy-idle">复制内容</span>
           <span class="copy-state copy-done" aria-hidden="true">✓ 已复制</span>
         </button>
       </div>

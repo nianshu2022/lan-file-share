@@ -3,8 +3,15 @@
 const crypto = require('crypto');
 const { getClientIp, parseCookies } = require('../utils/httpUtils');
 
-function createAuthService({ getSettings, adminKey = '' }) {
+function createAuthService({
+  getSettings,
+  adminKey = '',
+  maxAttempts = 5,
+  lockoutMs = 60 * 1000
+}) {
   const normalizedAdminKey = String(adminKey || '').trim();
+  // Map<clientIp, { failures: number, lockedUntil: number, lastAttemptAt: number }>
+  const pinRateRecords = new Map();
 
   function makeAdminCookieToken() {
     if (!normalizedAdminKey) return '';
@@ -46,12 +53,61 @@ function createAuthService({ getSettings, adminKey = '' }) {
     return false;
   }
 
+  function checkPinRateLimit(req) {
+    const ip = getClientIp(req) || 'unknown';
+    const now = Date.now();
+    const rec = pinRateRecords.get(ip);
+    if (!rec) {
+      return { allowed: true, retryAfterSec: 0, remainingAttempts: maxAttempts };
+    }
+    if (rec.lockedUntil && now < rec.lockedUntil) {
+      const retryAfterSec = Math.max(1, Math.ceil((rec.lockedUntil - now) / 1000));
+      return { allowed: false, retryAfterSec, remainingAttempts: 0 };
+    }
+    if (rec.lockedUntil && now >= rec.lockedUntil) {
+      pinRateRecords.delete(ip);
+      return { allowed: true, retryAfterSec: 0, remainingAttempts: maxAttempts };
+    }
+    if (now - rec.lastAttemptAt > lockoutMs * 2) {
+      pinRateRecords.delete(ip);
+      return { allowed: true, retryAfterSec: 0, remainingAttempts: maxAttempts };
+    }
+    return {
+      allowed: true,
+      retryAfterSec: 0,
+      remainingAttempts: Math.max(0, maxAttempts - rec.failures)
+    };
+  }
+
+  function recordPinAttempt(req, success) {
+    const ip = getClientIp(req) || 'unknown';
+    if (success) {
+      pinRateRecords.delete(ip);
+      return { locked: false, retryAfterSec: 0, remainingAttempts: maxAttempts };
+    }
+    const now = Date.now();
+    const prev = pinRateRecords.get(ip) || { failures: 0, lockedUntil: 0, lastAttemptAt: now };
+    const failures = prev.failures + 1;
+    let lockedUntil = 0;
+    if (failures >= maxAttempts) {
+      lockedUntil = now + lockoutMs;
+    }
+    pinRateRecords.set(ip, { failures, lockedUntil, lastAttemptAt: now });
+    return {
+      locked: lockedUntil > 0,
+      retryAfterSec: lockedUntil > 0 ? Math.max(1, Math.ceil(lockoutMs / 1000)) : 0,
+      remainingAttempts: Math.max(0, maxAttempts - failures)
+    };
+  }
+
   return {
     adminKey: normalizedAdminKey,
     makeAdminCookieToken,
     makePinToken,
     isLoopbackRequest,
-    isAuthorized
+    isAuthorized,
+    checkPinRateLimit,
+    recordPinAttempt
   };
 }
 

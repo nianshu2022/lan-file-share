@@ -17,7 +17,43 @@ export async function verifyPinApi(pin) {
     body: JSON.stringify({ pin })
   });
   const data = await res.json();
-  return { ok: res.ok && Boolean(data.ok), data };
+  return { ok: res.ok && Boolean(data.ok), status: res.status, data };
+}
+
+export async function initChunkUploadApi(meta) {
+  const res = await fetch('/api/upload/init', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(meta)
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || '初始化分片上传失败');
+  return data;
+}
+
+export async function queryChunkUploadStatusApi(sessionId) {
+  const res = await fetch(`/api/upload/chunk?sessionId=${encodeURIComponent(sessionId)}`, {
+    cache: 'no-store'
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export function cancelChunkUploadApi(sessionId) {
+  return fetch(`/api/upload/chunk?sessionId=${encodeURIComponent(sessionId)}`, {
+    method: 'DELETE'
+  }).catch(() => {});
+}
+
+export async function mountLocalPathApi(payload) {
+  const res = await fetch('/api/host/mount', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || '挂载本地路径失败');
+  return data;
 }
 
 export async function patchFileMetaApi(fileId, payload) {

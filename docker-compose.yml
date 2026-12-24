@@ -1,0 +1,17 @@
+services:
+  lan-file-share:
+    build: .
+    container_name: lan-file-share
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      # 修改为你的远程管理员密钥，通过 http://<NAS或服务器IP>:8080/?admin=密钥 登录管理台
+      - ADMIN_KEY=${ADMIN_KEY:-change-me-admin-key}
+      # 单文件体积上限（字节，0 表示不限）
+      - MAX_UPLOAD_SIZE_BYTES=${MAX_UPLOAD_SIZE_BYTES:-0}
+      # 磁盘保护保留空间（默认保留 256MB 防止宿主机磁盘写满）
+      - MIN_FREE_DISK_BYTES=${MIN_FREE_DISK_BYTES:-268435456}
+    volumes:
+      - ./uploads:/app/uploads
+    restart: unless-stopped

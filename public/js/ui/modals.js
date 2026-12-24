@@ -16,16 +16,18 @@ function applyTriggerOrigin(panelEl, triggerEl) {
   panelEl.style.transformOrigin = `calc(50% + ${Math.round(tx - vx)}px) calc(50% + ${Math.round(ty - vy)}px)`;
 }
 
-export async function openQrModal(title, targetUrl, triggerEl) {
+export async function openQrModal(title, targetText, triggerEl, subtitle = '') {
   el.qrModalTitle.textContent = title;
-  el.qrModalUrl.textContent = targetUrl;
+  el.qrModalSub.textContent = subtitle || '请确保手机与本电脑连接同一 Wi-Fi 或电脑移动热点';
+  el.qrModalUrl.textContent = targetText.length > 160 ? `${targetText.slice(0, 160)}…` : targetText;
+  el.qrModalUrl.dataset.fullText = targetText;
   el.qrSvgBox.innerHTML = '<span style="font-size:13px;color:#64748b">正在生成二维码…</span>';
   applyTriggerOrigin(el.qrModalPanel, triggerEl);
   el.qrModalBackdrop.classList.remove('hidden', 'is-closing');
   el.appStage.classList.add('is-receded');
 
   try {
-    const svg = await fetchQrSvg(targetUrl);
+    const svg = await fetchQrSvg(targetText);
     if (svg) el.qrSvgBox.innerHTML = svg;
   } catch (_) {}
 }
@@ -122,7 +124,8 @@ export function bindModalEvents() {
   });
 
   el.btnCopyModalUrl.addEventListener('click', () => {
-    copyTextWithFeedback(el.qrModalUrl.textContent, el.btnCopyModalUrl);
+    const full = el.qrModalUrl.dataset.fullText || el.qrModalUrl.textContent;
+    copyTextWithFeedback(full, el.btnCopyModalUrl);
   });
 
   el.btnCloseQrModal.addEventListener('click', () => closeModalWithMotion(el.qrModalBackdrop));

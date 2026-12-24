@@ -125,6 +125,57 @@
   font-family: inherit;
 }
 
+.btn-mount-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px dashed var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  font-family: inherit;
+  cursor: pointer;
+  transition: filter 160ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+.btn-mount-toggle:hover {
+  filter: brightness(0.96);
+}
+
+.mount-local-box {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mount-path-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  outline: none;
+}
+
+.mount-path-input:focus {
+  border-color: var(--accent);
+}
+
 /* 实时上传队列 */
 .upload-queue {
   margin-top: 12px;
@@ -578,12 +629,85 @@
 
 .pin-tag,
 .burn-tag,
-.folder-tag {
+.folder-tag,
+.mount-tag {
   font-size: 11px;
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 6px;
   flex-shrink: 0;
+}
+
+.mount-tag {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+/* 文件夹目录树面包屑与文件夹条目卡片 */
+.folder-breadcrumb-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 13px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.breadcrumb-trail {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.crumb-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 650;
+  font-family: inherit;
+  padding: 3px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+.crumb-btn:hover {
+  background: var(--border);
+  color: var(--text-primary);
+}
+
+.crumb-btn.is-current {
+  color: var(--accent);
+  background: var(--accent-soft);
+  cursor: default;
+}
+
+.crumb-sep {
+  color: var(--text-muted);
+  font-size: 12px;
+  user-select: none;
+}
+
+.file-item.is-folder-card {
+  cursor: pointer;
+  background: linear-gradient(90deg, var(--surface-subtle) 0%, var(--surface) 100%);
+}
+
+.file-thumb-box.type-folder {
+  background: rgba(245, 158, 11, 0.14);
+  color: #d97706;
+}
+
+.file-thumb-box.type-folder svg {
+  width: 22px;
+  height: 22px;
 }
 
 .pin-tag {

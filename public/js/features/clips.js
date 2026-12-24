@@ -3,6 +3,9 @@ import { formatTime, escapeHtml } from '../utils.js';
 import { createClipApi, deleteClipApi, clearClipsApi } from '../api.js';
 import { showToast, copyTextWithFeedback } from '../ui/toast.js';
 import { renderStats } from '../ui/tabs.js';
+import { openQrModal } from '../ui/modals.js';
+
+const MAX_QR_TEXT_LENGTH = 1600;
 
 export function renderClipList() {
   const effectiveHostView = appState.isHost && !appState.previewGuestMode;
@@ -19,12 +22,22 @@ export function renderClipList() {
     const li = document.createElement('li');
     li.className = 'clip-card';
     const urlMatch = /https?:\/\/[^\s"'<>]+/i.exec(clip.content);
+    const lineCount = clip.content.split(/\r?\n/).length;
+    const isLongClip = clip.content.length > 360 || lineCount > 7;
 
     li.innerHTML = `
       <div class="clip-card-head">
         <span>${escapeHtml(clip.sender || '本机分享')} · ${formatTime(clip.createdAt)} · ${clip.content.length} 字符</span>
         <div class="clip-card-actions">
           ${urlMatch ? `<a href="${escapeHtml(urlMatch[0])}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">打开链接</a>` : ''}
+          <button type="button" class="icon-btn icon-btn-sm" data-action="qr-clip" title="手机扫码直接读取此段文本/链接" aria-label="生成文本二维码">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="7" height="7" rx="1"/>
+              <rect x="14" y="3" width="7" height="7" rx="1"/>
+              <rect x="3" y="14" width="7" height="7" rx="1"/>
+              <path d="M14 14h3v3h-3zM18 18h3v3h-3z"/>
+            </svg>
+          </button>
           <button type="button" class="btn btn-tonal btn-sm btn-copy" data-action="copy-clip">
             <span class="copy-state copy-idle">复制全文</span>
             <span class="copy-state copy-done" aria-hidden="true">✓ 已复制</span>
@@ -39,14 +52,27 @@ export function renderClipList() {
         </div>
       </div>
       <pre class="clip-content-pre">${escapeHtml(clip.content)}</pre>
+      ${isLongClip ? '<button type="button" class="clip-expand-btn" data-action="toggle-expand">展开全文 ↓</button>' : ''}
     `;
 
     li.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-action]');
       if (!btn) return;
-      if (btn.dataset.action === 'copy-clip') {
+      const action = btn.dataset.action;
+
+      if (action === 'copy-clip') {
         copyTextWithFeedback(clip.content, btn);
-      } else if (btn.dataset.action === 'delete-clip') {
+      } else if (action === 'qr-clip') {
+        if (clip.content.length > MAX_QR_TEXT_LENGTH) {
+          showToast('该文本较长超出单个二维码容量，建议直接打开共享主页一键复制', true);
+          return;
+        }
+        openQrModal('手机扫码获取文本 / 链接', clip.content, btn, '使用手机相机或微信扫一扫即可直接识别文字或打开链接');
+      } else if (action === 'toggle-expand') {
+        const pre = li.querySelector('.clip-content-pre');
+        const expanded = pre.classList.toggle('is-expanded');
+        btn.textContent = expanded ? '收起文本 ↑' : '展开全文 ↓';
+      } else if (action === 'delete-clip') {
         const ok = await deleteClipApi(clip.id);
         if (ok) {
           appState.clips = appState.clips.filter((c) => c.id !== clip.id);

@@ -1,4 +1,4 @@
-import { appState, el, buildDirectDownloadUrl, getVisibleSortedFiles } from '../state.js';
+import { appState, el, getBaseOriginForShare, buildDirectDownloadUrl, getVisibleSortedFiles } from '../state.js';
 import { formatBytes, formatTime, escapeHtml, rollNumber } from '../utils.js';
 import { patchFileMetaApi, trashFilesApi, restoreFilesApi } from '../api.js';
 import { showToast, showUndoToast, copyTextWithFeedback } from '../ui/toast.js';
@@ -17,12 +17,15 @@ function getFileBadgeInfo(file) {
   return { label, cls: clsMap[file.category] || '' };
 }
 
-function formatPolicyBadges(file) {
+function formatPolicyBadges(file, { hideFolderTag = false } = {}) {
   const tags = [];
   if (file.pinned) {
     tags.push('<span class="pin-tag">置顶</span>');
   }
-  if (file.relativePath && file.relativePath.includes('/')) {
+  if (file.isMounted) {
+    tags.push('<span class="mount-tag" title="零拷贝直连本机磁盘文件，不占用双倍空间">挂载</span>');
+  }
+  if (!hideFolderTag && file.relativePath && file.relativePath.includes('/')) {
     const dirPart = file.relativePath.slice(0, file.relativePath.lastIndexOf('/') + 1);
     tags.push(`<span class="folder-tag" title="${escapeHtml(file.relativePath)}">${escapeHtml(dirPart)}</span>`);
   }
@@ -179,7 +182,179 @@ export async function trashFilesWithUndo(ids) {
   }
 }
 
-function createFileCardElement(file, effectiveHostView, visibleList) {
+// ---------------- 文件夹目录树聚合与面包屑 ----------------
+function buildFolderTreeLevel(visibleFiles, currentFolder) {
+  const prefix = currentFolder ? `${currentFolder}/` : '';
+  const folderMap = new Map();
+  const directFiles = [];
+
+  for (const file of visibleFiles) {
+    const rel = file.relativePath || '';
+    if (!rel) {
+      if (!currentFolder) directFiles.push(file);
+      continue;
+    }
+    if (prefix && !rel.startsWith(prefix)) continue;
+
+    const rest = prefix ? rel.slice(prefix.length) : rel;
+    const slashIdx = rest.indexOf('/');
+    if (slashIdx === -1) {
+      directFiles.push(file);
+    } else {
+      const childFolderName = rest.slice(0, slashIdx);
+      const childFolderPath = prefix ? `${currentFolder}/${childFolderName}` : childFolderName;
+      let group = folderMap.get(childFolderPath);
+      if (!group) {
+        group = {
+          name: childFolderName,
+          folderPath: childFolderPath,
+          totalSize: 0,
+          fileCount: 0,
+          latestAt: 0,
+          fileIds: []
+        };
+        folderMap.set(childFolderPath, group);
+      }
+      group.totalSize += file.size || 0;
+      group.fileCount += 1;
+      group.latestAt = Math.max(group.latestAt, file.uploadedAt || 0);
+      group.fileIds.push(file.id);
+    }
+  }
+
+  const folders = Array.from(folderMap.values()).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  return { folders, directFiles };
+}
+
+function renderFolderBreadcrumbs() {
+  if (appState.viewMode !== 'tree') {
+    el.folderBreadcrumbBar.classList.add('hidden');
+    return;
+  }
+
+  el.folderBreadcrumbBar.classList.remove('hidden');
+  el.folderBreadcrumbTrail.innerHTML = '';
+
+  const parts = appState.currentFolder ? appState.currentFolder.split('/').filter(Boolean) : [];
+
+  const rootBtn = document.createElement('button');
+  rootBtn.type = 'button';
+  rootBtn.className = `crumb-btn${parts.length === 0 ? ' is-current' : ''}`;
+  rootBtn.textContent = '全部根目录';
+  rootBtn.addEventListener('click', () => {
+    if (appState.currentFolder !== '') {
+      appState.currentFolder = '';
+      renderFileList();
+    }
+  });
+  el.folderBreadcrumbTrail.appendChild(rootBtn);
+
+  let acc = '';
+  parts.forEach((seg, idx) => {
+    acc = acc ? `${acc}/${seg}` : seg;
+    const targetFolder = acc;
+    const isLast = idx === parts.length - 1;
+
+    const sep = document.createElement('span');
+    sep.className = 'crumb-sep';
+    sep.textContent = '/';
+    el.folderBreadcrumbTrail.appendChild(sep);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `crumb-btn${isLast ? ' is-current' : ''}`;
+    btn.textContent = seg;
+    btn.addEventListener('click', () => {
+      if (!isLast) {
+        appState.currentFolder = targetFolder;
+        renderFileList();
+      }
+    });
+    el.folderBreadcrumbTrail.appendChild(btn);
+  });
+
+  if (appState.currentFolder) {
+    el.btnDownloadCurrentFolderZip.href = `/api/zip?folder=${encodeURIComponent(appState.currentFolder)}`;
+    el.btnDownloadCurrentFolderZip.classList.remove('hidden');
+  } else {
+    el.btnDownloadCurrentFolderZip.classList.add('hidden');
+  }
+}
+
+function createFolderCardElement(folder, effectiveHostView) {
+  const li = document.createElement('li');
+  li.className = 'file-item is-folder-card';
+  li.dataset.folder = folder.folderPath;
+
+  const zipHref = `/api/zip?folder=${encodeURIComponent(folder.folderPath)}`;
+  const shareZipUrl = `${getBaseOriginForShare()}/api/zip?folder=${encodeURIComponent(folder.folderPath)}`;
+
+  li.innerHTML = `
+    <div class="file-main" data-action="enter-folder">
+      <div class="file-thumb-box type-folder">
+        <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
+          <path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4.17a2.5 2.5 0 0 1 1.77.73l1.56 1.56H18.5A2.5 2.5 0 0 1 21 8.79v8.71A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-11Z"/>
+        </svg>
+      </div>
+      <div class="file-info">
+        <div class="file-title-line">
+          <p class="file-name" title="${escapeHtml(folder.folderPath)}">${escapeHtml(folder.name)}</p>
+        </div>
+        <div class="file-meta-row tabular">
+          <span>含 ${folder.fileCount} 个文件</span>
+          <span>共 ${formatBytes(folder.totalSize)}</span>
+          <span>${formatTime(folder.latestAt)}</span>
+        </div>
+      </div>
+    </div>
+    <div class="file-actions">
+      <button type="button" class="btn btn-ghost btn-sm" data-action="enter-folder">打开</button>
+      <button type="button" class="icon-btn icon-btn-sm" data-action="folder-qr" title="扫码直接打包下载此文件夹" aria-label="文件夹二维码">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1"/>
+          <rect x="14" y="3" width="7" height="7" rx="1"/>
+          <rect x="3" y="14" width="7" height="7" rx="1"/>
+          <path d="M14 14h3v3h-3zM18 18h3v3h-3z"/>
+        </svg>
+      </button>
+      <a href="${zipHref}" class="btn btn-primary btn-sm btn-download-main">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>整夹下载</span>
+      </a>
+      ${effectiveHostView ? `
+        <button type="button" class="icon-btn icon-btn-sm" data-action="delete-folder" title="移除整个文件夹（可撤销）" aria-label="移除文件夹">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--danger)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"/>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+          </svg>
+        </button>
+      ` : ''}
+    </div>
+  `;
+
+  li.addEventListener('click', (e) => {
+    if (e.target.closest('a')) return;
+    const actionNode = e.target.closest('[data-action]');
+    const action = actionNode ? actionNode.dataset.action : 'enter-folder';
+
+    if (action === 'enter-folder') {
+      appState.currentFolder = folder.folderPath;
+      renderFileList();
+    } else if (action === 'folder-qr') {
+      openQrModal(`扫码打包下载文件夹：${folder.name}`, shareZipUrl, actionNode);
+    } else if (action === 'delete-folder') {
+      trashFilesWithUndo(folder.fileIds);
+    }
+  });
+
+  return li;
+}
+
+function createFileCardElement(file, effectiveHostView, visibleList, { hideFolderTag = false } = {}) {
   const li = document.createElement('li');
   const isSelected = appState.selectedIds.has(file.id);
   li.className = `file-item${file.pinned ? ' is-pinned' : ''}${isSelected ? ' is-selected' : ''}`;
@@ -210,7 +385,7 @@ function createFileCardElement(file, effectiveHostView, visibleList) {
       </div>
       <div class="file-info">
         <div class="file-title-line">
-          ${formatPolicyBadges(file)}
+          ${formatPolicyBadges(file, { hideFolderTag })}
           <p class="file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</p>
         </div>
         <div class="file-meta-row tabular">
@@ -312,6 +487,16 @@ export function renderFileList({ stagger = false, flip = false } = {}) {
   el.fileList.className = `file-list ${appState.viewMode === 'grid' ? 'view-grid' : 'view-list'}`;
   el.fileList.innerHTML = '';
 
+  // Auto pop up to parent folder if currentFolder has no remaining files
+  if (appState.viewMode === 'tree' && appState.currentFolder) {
+    const prefix = `${appState.currentFolder}/`;
+    const hasInCurrent = visible.some((f) => (f.relativePath || '').startsWith(prefix));
+    if (!hasInCurrent) {
+      appState.currentFolder = '';
+    }
+  }
+  renderFolderBreadcrumbs();
+
   if (visible.length === 0) {
     el.emptyState.classList.remove('hidden');
     if (appState.files.length > 0) {
@@ -319,7 +504,7 @@ export function renderFileList({ stagger = false, flip = false } = {}) {
       el.emptyDesc.textContent = '可以切换上方分类标签或清除搜索词查看全部文件';
     } else if (effectiveHostView) {
       el.emptyTitle.textContent = '还没有共享任何文件';
-      el.emptyDesc.textContent = '把文件或整个文件夹拖入上方区域，同事连上 Wi-Fi 即可高速下载';
+      el.emptyDesc.textContent = '拖入文件/文件夹，或使用「零拷贝挂载本地路径」直接分享本机超大文件';
     } else {
       el.emptyTitle.textContent = '分享者暂未上传文件';
       el.emptyDesc.textContent = '当分享者上传新文件后，页面会自动实时弹出，无需手动刷新';
@@ -328,6 +513,26 @@ export function renderFileList({ stagger = false, flip = false } = {}) {
   }
 
   el.emptyState.classList.add('hidden');
+
+  if (appState.viewMode === 'tree') {
+    const { folders, directFiles } = buildFolderTreeLevel(visible, appState.currentFolder);
+    let animIdx = 0;
+
+    folders.forEach((folder) => {
+      const li = createFolderCardElement(folder, effectiveHostView);
+      if (stagger && animIdx < 10) li.style.animationDelay = `${animIdx * 35}ms`;
+      animIdx++;
+      el.fileList.appendChild(li);
+    });
+
+    directFiles.forEach((file) => {
+      const li = createFileCardElement(file, effectiveHostView, directFiles, { hideFolderTag: true });
+      if (stagger && animIdx < 10) li.style.animationDelay = `${animIdx * 35}ms`;
+      animIdx++;
+      el.fileList.appendChild(li);
+    });
+    return;
+  }
 
   visible.forEach((file, idx) => {
     const li = createFileCardElement(file, effectiveHostView, visible);
@@ -347,6 +552,7 @@ export function renderFileList({ stagger = false, flip = false } = {}) {
 export function applyViewModeButtons() {
   el.btnViewList.classList.toggle('is-active', appState.viewMode === 'list');
   el.btnViewGrid.classList.toggle('is-active', appState.viewMode === 'grid');
+  el.btnViewTree.classList.toggle('is-active', appState.viewMode === 'tree');
 }
 
 function setViewMode(mode) {
@@ -354,7 +560,7 @@ function setViewMode(mode) {
   appState.viewMode = mode;
   localStorage.setItem('lfs_view_mode', mode);
   applyViewModeButtons();
-  renderFileList({ flip: true });
+  renderFileList({ flip: mode !== 'tree' });
 }
 
 export function bindFileEvents() {
@@ -387,6 +593,7 @@ export function bindFileEvents() {
 
   el.btnViewList.addEventListener('click', () => setViewMode('list'));
   el.btnViewGrid.addEventListener('click', () => setViewMode('grid'));
+  el.btnViewTree.addEventListener('click', () => setViewMode('tree'));
 
   el.btnSelectAllVisible.addEventListener('click', () => {
     const visible = getVisibleSortedFiles();

@@ -6,7 +6,17 @@ const { createApp } = require('./app');
 const { getLanInterfaces } = require('./services/networkService');
 
 const app = createApp();
-const { server, config } = app;
+const { server, config, mdns } = app;
+
+function openLocalBrowser(url) {
+  if (process.platform === 'win32') {
+    execFile('cmd.exe', ['/c', 'start', '', url], () => {});
+  } else if (process.platform === 'darwin') {
+    execFile('open', [url], () => {});
+  } else {
+    execFile('xdg-open', [url], () => {});
+  }
+}
 
 server.once('listening', () => {
   const port = app.getActivePort();
@@ -35,19 +45,21 @@ server.once('listening', () => {
   } else {
     console.log(`  [同事下载访问]  http://${primary}:${port}`);
   }
+  console.log(`  [免输IP域名]    http://${mdns.hostDomain}:${port}  或  http://${mdns.aliasDomain}:${port}`);
   console.log('------------------------------------------------------------');
   console.log(`  文件保存目录:   ${config.uploadDir}`);
   console.log('  提示: 请保持本窗口开启；同事连接同一 Wi-Fi 或电脑热点即可访问');
   console.log('============================================================');
   console.log('');
 
-  if (process.argv.includes('--open') && process.platform === 'win32') {
-    execFile('cmd.exe', ['/c', 'start', '', `http://127.0.0.1:${port}`], () => {});
+  if (process.argv.includes('--open')) {
+    openLocalBrowser(`http://127.0.0.1:${port}`);
   }
 });
 
 function cleanupRuntime() {
   try {
+    mdns.stop();
     if (fs.existsSync(config.runtimePath)) {
       const info = JSON.parse(fs.readFileSync(config.runtimePath, 'utf8'));
       if (info && info.pid === process.pid) {

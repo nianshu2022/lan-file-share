@@ -21,6 +21,8 @@ const {
 } = require('../utils/httpUtils');
 const { getLanInterfaces } = require('../services/networkService');
 const { streamZipBundle } = require('../services/zipStreamService');
+const { getDiskSpaceInfo, validateUploadCapacity } = require('../services/diskService');
+const { mountLocalPath } = require('../services/mountService');
 
 let QRCode = null;
 try {
@@ -38,8 +40,30 @@ function renderNotFoundPage() {
     </body>`;
 }
 
-function createRequestHandler({ config, store, auth, sse, fileStream, getActivePort }) {
+function createRequestHandler({
+  config,
+  store,
+  auth,
+  sse,
+  fileStream,
+  uploadSessions,
+  mdns,
+  getActivePort
+}) {
   const { state } = store;
+
+  function ensureSendPermission(req, res, urlObj, isHost) {
+    if (isHost) return true;
+    if (!auth.isAuthorized(req, urlObj)) {
+      sendJson(res, 401, { error: '请先验证提取码' });
+      return false;
+    }
+    if (!state.settings.allowGuestUpload) {
+      sendJson(res, 403, { error: '房主当前未开启同事回传权限' });
+      return false;
+    }
+    return true;
+  }
 
   return async function handleRequest(req, res) {
     try {
@@ -69,14 +93,25 @@ function createRequestHandler({ config, store, auth, sse, fileStream, getActiveP
       if (req.method === 'GET' && pathname === '/api/info') {
         const authed = auth.isAuthorized(req, urlObj);
         const interfaces = getLanInterfaces();
-        const primaryIp = interfaces[0]?.address || '127.0.0.1';
+        const physical = interfaces.filter((i) => !i.isVirtual);
+        const primaryIp = (physical[0] || interfaces[0])?.address || '127.0.0.1';
+        const disk = authed ? getDiskSpaceInfo(config.uploadDir) : null;
+
         sendJson(res, 200, {
           isHost,
           authorized: authed,
           port: activePort,
           hostname: os.hostname(),
+          mdnsDomain: mdns ? mdns.hostDomain : `${os.hostname().toLowerCase()}.local`,
+          mdnsAlias: mdns ? mdns.aliasDomain : 'lan-share.local',
+          mdnsActive: mdns ? mdns.isActive() : false,
           primaryIp,
           interfaces: isHost ? interfaces : undefined,
+          disk,
+          limits: {
+            maxUploadSizeBytes: config.maxUploadSizeBytes,
+            minFreeDiskBytes: config.minFreeDiskBytes
+          },
           devices: authed ? sse.getPresenceList() : [],
           settings: {
             allowGuestUpload: state.settings.allowGuestUpload,
@@ -89,11 +124,27 @@ function createRequestHandler({ config, store, auth, sse, fileStream, getActiveP
         return;
       }
 
-      // 2. PIN Auth
+      // 2. PIN Auth (with IP brute-force rate limiting)
       if (req.method === 'POST' && pathname === '/api/auth') {
+        const rateCheck = auth.checkPinRateLimit(req);
+        if (!rateCheck.allowed) {
+          sendJson(
+            res,
+            429,
+            {
+              ok: false,
+              retryAfterSec: rateCheck.retryAfterSec,
+              error: `尝试次数过多，请等待 ${rateCheck.retryAfterSec} 秒后再试`
+            },
+            { 'Retry-After': String(rateCheck.retryAfterSec) }
+          );
+          return;
+        }
+
         const body = await readJsonBody(req);
         const pin = String(body.pin || '').trim();
         if (!state.settings.pinEnabled || pin === String(state.settings.pinCode)) {
+          auth.recordPinAttempt(req, true);
           const token = auth.makePinToken();
           sendJson(
             res,
@@ -102,7 +153,25 @@ function createRequestHandler({ config, store, auth, sse, fileStream, getActiveP
             { 'Set-Cookie': `lfs_token=${encodeURIComponent(token)}; Path=/; Max-Age=86400; SameSite=Lax` }
           );
         } else {
-          sendJson(res, 401, { ok: false, error: '提取码不正确' });
+          const outcome = auth.recordPinAttempt(req, false);
+          if (outcome.locked) {
+            sendJson(
+              res,
+              429,
+              {
+                ok: false,
+                retryAfterSec: outcome.retryAfterSec,
+                error: `连续输错次数过多，已锁定 ${outcome.retryAfterSec} 秒`
+              },
+              { 'Retry-After': String(outcome.retryAfterSec) }
+            );
+          } else {
+            sendJson(res, 401, {
+              ok: false,
+              remainingAttempts: outcome.remainingAttempts,
+              error: `提取码不正确（还可尝试 ${outcome.remainingAttempts} 次）`
+            });
+          }
         }
         return;
       }
@@ -152,18 +221,70 @@ function createRequestHandler({ config, store, auth, sse, fileStream, getActiveP
         return;
       }
 
-      // 5. Streaming File Upload (supports folders via X-Relative-Path, notes & burn limits)
-      if (req.method === 'POST' && pathname === '/api/upload') {
-        if (!isHost) {
-          if (!auth.isAuthorized(req, urlObj)) {
-            sendJson(res, 401, { error: '请先验证提取码' });
-            return;
-          }
-          if (!state.settings.allowGuestUpload) {
-            sendJson(res, 403, { error: '房主当前未开启同事回传权限' });
-            return;
-          }
+      // 5A. Resumable Chunked Upload Endpoints (/api/upload/init & /api/upload/chunk)
+      if (req.method === 'POST' && pathname === '/api/upload/init') {
+        if (!ensureSendPermission(req, res, urlObj, isHost)) return;
+        const body = await readJsonBody(req);
+        const uploader = isHost
+          ? '本机分享'
+          : `${parseDeviceLabel(req.headers['user-agent'])} (${getClientIp(req)})`;
+        const result = uploadSessions.initOrResumeSession({
+          clientIp: getClientIp(req),
+          uploader,
+          rawFileName: body.name,
+          rawRelativePath: body.relativePath || '',
+          totalSize: body.size || 0,
+          lastModified: body.lastModified || 0,
+          maxDownloads: body.maxDownloads || 0,
+          expireMinutes: body.expireMinutes || 0
+        });
+        if (!result.ok) {
+          sendJson(res, result.status || 400, { error: result.error });
+          return;
         }
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/upload/chunk') {
+        if (!ensureSendPermission(req, res, urlObj, isHost)) return;
+        const sessionId = urlObj.searchParams.get('sessionId') || '';
+        const status = uploadSessions.getSessionStatus(sessionId);
+        if (!status) {
+          sendJson(res, 404, { error: '上传会话不存在或已过期' });
+          return;
+        }
+        sendJson(res, 200, { ok: true, ...status });
+        return;
+      }
+
+      if (req.method === 'PATCH' && pathname === '/api/upload/chunk') {
+        if (!ensureSendPermission(req, res, urlObj, isHost)) return;
+        const sessionId = urlObj.searchParams.get('sessionId') || req.headers['x-upload-session'] || '';
+        const offset = Math.max(
+          0,
+          parseInt(urlObj.searchParams.get('offset') || req.headers['x-chunk-offset'] || '0', 10) || 0
+        );
+        const result = await uploadSessions.appendChunkStream(req, sessionId, offset);
+        if (!result.ok) {
+          sendJson(res, result.status || 400, { error: result.error, offset: result.offset });
+          return;
+        }
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (req.method === 'DELETE' && pathname === '/api/upload/chunk') {
+        if (!ensureSendPermission(req, res, urlObj, isHost)) return;
+        const sessionId = urlObj.searchParams.get('sessionId') || '';
+        uploadSessions.cancelSession(sessionId);
+        sendJson(res, 200, { ok: true });
+        return;
+      }
+
+      // 5B. Single-Stream File Upload (with disk space & size limit protection)
+      if (req.method === 'POST' && pathname === '/api/upload') {
+        if (!ensureSendPermission(req, res, urlObj, isHost)) return;
 
         const rawNameHeader = req.headers['x-file-name'] || urlObj.searchParams.get('name') || '未命名文件';
         let originalName = '未命名文件';
@@ -183,8 +304,23 @@ function createRequestHandler({ config, store, auth, sse, fileStream, getActiveP
         const maxDownloads = Math.max(0, parseInt(req.headers['x-max-downloads'] || '0', 10) || 0);
         const expireMinutes = Math.max(0, parseInt(req.headers['x-expire-minutes'] || '0', 10) || 0);
         const expiresAt = expireMinutes > 0 ? Date.now() + expireMinutes * 60 * 1000 : null;
+        const expectedSize = Math.max(
+          0,
+          parseInt(req.headers['x-file-size'] || req.headers['content-length'] || '0', 10) || 0
+        );
 
-        const expectedSize = parseInt(req.headers['x-file-size'] || req.headers['content-length'] || '0', 10);
+        const capCheck = validateUploadCapacity({
+          uploadDir: config.uploadDir,
+          incomingBytes: expectedSize,
+          maxUploadSizeBytes: config.maxUploadSizeBytes,
+          minFreeDiskBytes: config.minFreeDiskBytes
+        });
+        if (!capCheck.ok) {
+          req.resume();
+          sendJson(res, capCheck.status, { error: capCheck.error });
+          return;
+        }
+
         const existingFileIds = new Set(state.files.map((f) => f.id));
         const id = generateShortId(existingFileIds);
         const safeName = sanitizeDiskFilename(originalName);
@@ -214,6 +350,13 @@ function createRequestHandler({ config, store, auth, sse, fileStream, getActiveP
 
         req.on('data', (chunk) => {
           receivedBytes += chunk.length;
+          if (config.maxUploadSizeBytes > 0 && receivedBytes > config.maxUploadSizeBytes) {
+            req.unpipe(writeStream);
+            cleanupTemp();
+            if (!res.headersSent) {
+              sendJson(res, 413, { error: '上传字节超过系统允许的单文件体积上限' });
+            }
+          }
         });
 
         writeStream.on('finish', () => {
@@ -262,7 +405,35 @@ function createRequestHandler({ config, store, auth, sse, fileStream, getActiveP
         return;
       }
 
-      // 6. Streaming Multi-File ZIP Download (/api/zip?ids=a,b,c)
+      // 5C. Zero-Copy Local File / Directory Mount (Host Only)
+      if (req.method === 'POST' && pathname === '/api/host/mount') {
+        if (!isHost) {
+          sendJson(res, 403, { error: '仅允许本机挂载本地路径' });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const targetPath = String(body.path || '').trim();
+        if (!targetPath) {
+          sendJson(res, 400, { error: '请输入要挂载的本地文件或文件夹完整路径' });
+          return;
+        }
+        try {
+          const result = mountLocalPath({
+            targetPath,
+            note: body.note || '',
+            maxDownloads: body.maxDownloads || 0,
+            expireMinutes: body.expireMinutes || 0,
+            store,
+            sse
+          });
+          sendJson(res, 200, { ok: true, ...result });
+        } catch (err) {
+          sendJson(res, 400, { error: err.message || '挂载路径失败' });
+        }
+        return;
+      }
+
+      // 6. Streaming Multi-File / Sub-Folder ZIP Download (/api/zip?ids=a,b,c or ?folder=dir/sub)
       if (req.method === 'GET' && pathname === '/api/zip') {
         if (!auth.isAuthorized(req, urlObj)) {
           res.writeHead(302, { Location: '/' });
@@ -270,14 +441,37 @@ function createRequestHandler({ config, store, auth, sse, fileStream, getActiveP
           return;
         }
         const idsParam = (urlObj.searchParams.get('ids') || '').trim();
+        const folderParam = sanitizeRelativePath(urlObj.searchParams.get('folder') || '');
+        const forceZip64 = urlObj.searchParams.get('zip64') === '1';
+
         let targets = state.files;
-        if (idsParam) {
+        let archiveLabel = '';
+
+        if (folderParam) {
+          const prefix = `${folderParam}/`;
+          const folderBaseName = path.posix.basename(folderParam);
+          archiveLabel = folderBaseName;
+          targets = state.files
+            .filter((f) => f.relativePath && f.relativePath.startsWith(prefix))
+            .map((f) => ({
+              ...f,
+              // Keep the selected folder name as top-level directory inside the downloaded ZIP
+              zipEntryPath: `${folderBaseName}/${f.relativePath.slice(prefix.length)}`
+            }));
+        } else if (idsParam) {
           const wanted = new Set(idsParam.split(',').map((s) => s.trim()).filter(Boolean));
           targets = state.files.filter((f) => wanted.has(f.id));
         }
+
         await streamZipBundle(req, res, targets, {
           uploadDir: config.uploadDir,
-          onEntryDownloaded: (item) => fileStream.recordFileDownload(item)
+          resolveDiskPath: (item) => store.resolveItemDiskPath(item),
+          archiveLabel,
+          forceZip64,
+          onEntryDownloaded: (item) => {
+            const realItem = state.files.find((f) => f.id === item.id);
+            if (realItem) fileStream.recordFileDownload(realItem);
+          }
         });
         return;
       }
@@ -359,7 +553,7 @@ function createRequestHandler({ config, store, auth, sse, fileStream, getActiveP
         }
         const [removed] = state.files.splice(idx, 1);
         store.saveState();
-        fs.unlink(path.join(config.uploadDir, removed.storedName), () => {});
+        store.unlinkPhysicalFileIfManaged(removed);
         sse.broadcastEvent('files-removed', { ids: [id] });
         sendJson(res, 200, { ok: true });
         return;
@@ -371,7 +565,7 @@ function createRequestHandler({ config, store, auth, sse, fileStream, getActiveP
           return;
         }
         for (const f of state.files) {
-          fs.unlink(path.join(config.uploadDir, f.storedName), () => {});
+          store.unlinkPhysicalFileIfManaged(f);
         }
         state.files = [];
         store.saveState();
@@ -382,16 +576,7 @@ function createRequestHandler({ config, store, auth, sse, fileStream, getActiveP
 
       // 9. Shared Clipboard / Text Snippets API
       if (req.method === 'POST' && pathname === '/api/clips') {
-        if (!isHost) {
-          if (!auth.isAuthorized(req, urlObj)) {
-            sendJson(res, 401, { error: '请先验证提取码' });
-            return;
-          }
-          if (!state.settings.allowGuestUpload) {
-            sendJson(res, 403, { error: '房主未开启同事发送权限' });
-            return;
-          }
-        }
+        if (!ensureSendPermission(req, res, urlObj, isHost)) return;
         const body = await readJsonBody(req);
         const content = String(body.content || '').trim();
         if (!content) {
@@ -442,7 +627,7 @@ function createRequestHandler({ config, store, auth, sse, fileStream, getActiveP
         return;
       }
 
-      // 10. Host Settings & Explorer Folder
+      // 10. Host Settings & System File Manager Folder
       if (req.method === 'POST' && pathname === '/api/host/settings') {
         if (!isHost) {
           sendJson(res, 403, { error: '仅允许本机修改共享设置' });
@@ -474,6 +659,10 @@ function createRequestHandler({ config, store, auth, sse, fileStream, getActiveP
         }
         if (process.platform === 'win32') {
           execFile('explorer.exe', [config.uploadDir], () => {});
+        } else if (process.platform === 'darwin') {
+          execFile('open', [config.uploadDir], () => {});
+        } else {
+          execFile('xdg-open', [config.uploadDir], () => {});
         }
         sendJson(res, 200, { ok: true, path: config.uploadDir });
         return;
@@ -502,7 +691,7 @@ function createRequestHandler({ config, store, auth, sse, fileStream, getActiveP
         return;
       }
 
-      // 12. Static Frontend Assets (with strict directory boundary check)
+      // 12. Static Frontend Assets (with strict directory boundary check & SEA embedded asset support)
       if (req.method === 'GET' || req.method === 'HEAD') {
         const relRequest = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
         const safePath = path.resolve(config.publicDir, relRequest);
@@ -511,7 +700,8 @@ function createRequestHandler({ config, store, auth, sse, fileStream, getActiveP
           sendJson(res, 403, { error: '非法路径' });
           return;
         }
-        serveStaticFile(req, res, safePath);
+        const seaAssetKey = `public/${relativeToPublic.replace(/\\/g, '/')}`;
+        serveStaticFile(req, res, safePath, seaAssetKey);
         return;
       }
 

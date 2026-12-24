@@ -1,11 +1,10 @@
 'use strict';
 
 const fs = require('fs');
-const path = require('path');
 const { getMimeType, getFileCategory, publicFileDto } = require('../utils/fileUtils');
 const { sendJson } = require('../utils/httpUtils');
 
-function createFileStreamService({ uploadDir, store, sse }) {
+function createFileStreamService({ store, sse }) {
   function recordFileDownload(fileItem) {
     fileItem.downloads = (fileItem.downloads || 0) + 1;
 
@@ -16,7 +15,7 @@ function createFileStreamService({ uploadDir, store, sse }) {
         store.saveState();
         sse.broadcastEvent('files-removed', { ids: [fileItem.id] });
         setTimeout(() => {
-          fs.unlink(path.join(uploadDir, fileItem.storedName), () => {});
+          store.unlinkPhysicalFileIfManaged(fileItem);
         }, 15000).unref();
         return;
       }
@@ -32,7 +31,12 @@ function createFileStreamService({ uploadDir, store, sse }) {
       return;
     }
 
-    const diskPath = path.join(uploadDir, fileItem.storedName);
+    const diskPath = store.resolveItemDiskPath(fileItem);
+    if (!diskPath) {
+      sendJson(res, 404, { error: '文件已被移除或不存在' });
+      return;
+    }
+
     fs.stat(diskPath, (err, stats) => {
       if (err || !stats.isFile()) {
         sendJson(res, 404, { error: '文件已被移除或不存在' });

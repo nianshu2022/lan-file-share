@@ -1,4 +1,4 @@
-import { appState, el, getBaseOriginForShare } from '../state.js';
+import { appState, el, getBaseOriginForShare, getMdnsOriginForShare } from '../state.js';
 import { escapeHtml, rollNumber } from '../utils.js';
 import { fetchQrSvg, verifyPinApi, updateHostSettingsApi, openHostFolderApi } from '../api.js';
 import { showToast, copyTextWithFeedback } from './toast.js';
@@ -44,6 +44,7 @@ export async function renderHostIpSelector() {
 
   const shareUrl = getBaseOriginForShare();
   el.shareUrlDisplay.textContent = shareUrl;
+  el.mdnsUrlDisplay.textContent = getMdnsOriginForShare();
 
   const currentIface = appState.interfaces.find((i) => i.address === appState.selectedIp);
   el.virtualIpWarn.classList.toggle('hidden', !(currentIface && currentIface.isVirtual));
@@ -77,11 +78,11 @@ export function renderLayoutState() {
   if (effectiveHostView) {
     el.roleBadge.textContent = '本机管理台';
     el.roleBadge.classList.remove('badge-guest');
-    el.hostSubtitle.textContent = `主机 ${appState.hostname} · 拖入文件或粘贴文本，连同一 Wi-Fi 的同事即可立刻获取`;
+    el.hostSubtitle.textContent = `主机 ${appState.hostname} · 拖入文件或挂载本地路径，连同一 Wi-Fi 的同事即可立刻获取`;
   } else {
     el.roleBadge.textContent = appState.previewGuestMode ? '同事视角预览' : '局域网共享取件';
     el.roleBadge.classList.add('badge-guest');
-    el.hostSubtitle.textContent = `来自 ${appState.hostname || '共享主机'} 的局域网直传 · 支持批量勾选打包下载`;
+    el.hostSubtitle.textContent = `来自 ${appState.hostname || '共享主机'} 的局域网直传 · 支持文件夹目录树与批量打包下载`;
   }
 
   if (!appState.authorized && !appState.isHost) {
@@ -106,6 +107,11 @@ export function renderLayoutState() {
   const canSend = effectiveHostView || appState.settings.allowGuestUpload;
   el.uploadDropCard.classList.toggle('hidden', !canSend);
   el.clipComposerCard.classList.toggle('hidden', !canSend);
+  el.btnToggleMountBar.classList.toggle('hidden', !effectiveHostView);
+  if (!effectiveHostView) {
+    el.mountLocalCollapse.classList.remove('is-open');
+    el.btnToggleMountBar.setAttribute('aria-expanded', 'false');
+  }
 
   el.btnClearAll.classList.toggle('hidden', !(effectiveHostView && appState.files.length > 0));
   el.btnClearClips.classList.toggle('hidden', !(effectiveHostView && appState.clips.length > 0));
@@ -149,6 +155,10 @@ export function bindHostAndOtpEvents({ onReloadBootstrap }) {
     copyTextWithFeedback(getBaseOriginForShare(), el.btnCopyMainUrl);
   });
 
+  el.btnCopyMdnsUrl.addEventListener('click', () => {
+    copyTextWithFeedback(getMdnsOriginForShare(), el.btnCopyMdnsUrl);
+  });
+
   el.toggleGuestUpload.addEventListener('click', () => {
     const next = el.toggleGuestUpload.getAttribute('aria-checked') !== 'true';
     saveHostSettings({ allowGuestUpload: next });
@@ -185,7 +195,7 @@ export function bindHostAndOtpEvents({ onReloadBootstrap }) {
     renderClipList();
   });
 
-  // OTP 4-digit PIN gate
+  // OTP 4-digit PIN gate (with lockout feedback)
   const otpInputs = Array.from(document.querySelectorAll('.otp-input'));
 
   async function submitOtpPin() {
