@@ -78,7 +78,7 @@ test('HTTP API integration suite', async (t) => {
       }
     }
     await verifyModuleGraph('/js/main.js');
-    assert.equal(visitedModules.size, 13);
+    assert.equal(visitedModules.size, 16);
   });
 
   await t.test('returns bootstrap info with disk space & mDNS domain and offline SVG QR code', async () => {

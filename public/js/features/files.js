@@ -2,8 +2,20 @@ import { appState, el, getBaseOriginForShare, buildDirectDownloadUrl, getVisible
 import { formatBytes, formatTime, escapeHtml, rollNumber } from '../utils.js';
 import { patchFileMetaApi, trashFilesApi, restoreFilesApi } from '../api.js';
 import { showToast, showUndoToast, copyTextWithFeedback } from '../ui/toast.js';
+import { bindHoldToConfirm } from '../ui/effects.js';
 import { renderStats, captureCardPositions, playFlipAnimation, setOnLeavingFiles } from '../ui/tabs.js';
 import { openQrModal, openPreviewModal } from '../ui/modals.js';
+
+// BeUI SharedLayoutBg：分类胶囊流式背景滑块
+export function syncChipIndicator() {
+  const wrap = el.categoryChips;
+  const ind = el.chipIndicator;
+  if (!wrap || !ind) return;
+  const activeChip = wrap.querySelector(`.chip[data-cat="${appState.activeCategory}"]`);
+  if (!activeChip) return;
+  ind.style.width = `${activeChip.offsetWidth}px`;
+  ind.style.transform = `translate(${activeChip.offsetLeft - 3}px, ${activeChip.offsetTop - 3}px)`;
+}
 
 function getFileBadgeInfo(file) {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
@@ -97,6 +109,59 @@ function toggleFileSelection(id, shiftKey, visibleList) {
   }
   appState.lastClickedId = id;
   updateSelectionDomState();
+}
+
+// DawnUI 04·11 Swipe Check：按住勾选框上下滑动一笔连刷批量勾选/取消勾选
+let paintState = null;
+
+function bindPaintSwipeCheck() {
+  el.fileList.addEventListener('pointerdown', (e) => {
+    const checkEl = e.target.closest('.select-check');
+    if (!checkEl || e.button !== 0 || e.shiftKey) return;
+    const itemEl = checkEl.closest('.file-item[data-id]');
+    if (!itemEl) return;
+
+    const id = itemEl.dataset.id;
+    const targetSelect = !appState.selectedIds.has(id);
+    paintState = {
+      targetSelect,
+      visited: new Set([id]),
+      draggedMulti: false
+    };
+
+    if (targetSelect) appState.selectedIds.add(id);
+    else appState.selectedIds.delete(id);
+    appState.lastClickedId = id;
+    el.fileList.classList.add('is-paint-selecting');
+    updateSelectionDomState();
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!paintState) return;
+    const hovered = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.file-item[data-id]');
+    if (!hovered) return;
+    const id = hovered.dataset.id;
+    if (!id || paintState.visited.has(id)) return;
+
+    paintState.visited.add(id);
+    paintState.draggedMulti = true;
+    if (paintState.targetSelect) appState.selectedIds.add(id);
+    else appState.selectedIds.delete(id);
+    appState.lastClickedId = id;
+    updateSelectionDomState();
+  });
+
+  const endPaint = () => {
+    if (!paintState) return;
+    el.fileList.classList.remove('is-paint-selecting');
+    // Delay clearing slightly so the synthesized click event knows pointerdown already handled it
+    setTimeout(() => {
+      paintState = null;
+    }, 30);
+  };
+
+  window.addEventListener('pointerup', endPaint);
+  window.addEventListener('pointercancel', endPaint);
 }
 
 function startInlineNoteEdit(file, cardEl) {
@@ -283,18 +348,22 @@ function renderFolderBreadcrumbs() {
 
 function createFolderCardElement(folder, effectiveHostView) {
   const li = document.createElement('li');
-  li.className = 'file-item is-folder-card';
+  li.className = 'file-item is-folder-card spotlight-surface';
   li.dataset.folder = folder.folderPath;
 
   const zipHref = `/api/zip?folder=${encodeURIComponent(folder.folderPath)}`;
   const shareZipUrl = `${getBaseOriginForShare()}/api/zip?folder=${encodeURIComponent(folder.folderPath)}`;
 
+  // React Bits 3D Folder Icon (with peeking sheets & tilting front flap on hover)
   li.innerHTML = `
     <div class="file-main" data-action="enter-folder">
-      <div class="file-thumb-box type-folder">
-        <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
-          <path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4.17a2.5 2.5 0 0 1 1.77.73l1.56 1.56H18.5A2.5 2.5 0 0 1 21 8.79v8.71A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-11Z"/>
-        </svg>
+      <div class="folder-3d-stage" aria-hidden="true">
+        <div class="folder-3d">
+          <div class="folder-3d-back"></div>
+          <div class="folder-3d-sheet sheet-1"></div>
+          <div class="folder-3d-sheet sheet-2"></div>
+          <div class="folder-3d-flap"></div>
+        </div>
       </div>
       <div class="file-info">
         <div class="file-title-line">
@@ -357,7 +426,7 @@ function createFolderCardElement(folder, effectiveHostView) {
 function createFileCardElement(file, effectiveHostView, visibleList, { hideFolderTag = false } = {}) {
   const li = document.createElement('li');
   const isSelected = appState.selectedIds.has(file.id);
-  li.className = `file-item${file.pinned ? ' is-pinned' : ''}${isSelected ? ' is-selected' : ''}`;
+  li.className = `file-item spotlight-surface${file.pinned ? ' is-pinned' : ''}${isSelected ? ' is-selected' : ''}`;
   li.dataset.id = file.id;
 
   const badge = getFileBadgeInfo(file);
@@ -379,7 +448,7 @@ function createFileCardElement(file, effectiveHostView, visibleList, { hideFolde
 
   li.innerHTML = `
     <div class="file-main">
-      <span class="select-check" role="checkbox" tabindex="0" aria-checked="${isSelected}" data-action="toggle-select" title="勾选以批量打包下载"></span>
+      <span class="select-check" role="checkbox" tabindex="0" aria-checked="${isSelected}" data-action="toggle-select" title="点击或按住上下滑动连刷勾选"></span>
       <div class="file-thumb-box ${badge.cls}" data-action="${file.previewable ? 'preview' : ''}">
         ${thumbInner}
       </div>
@@ -453,6 +522,8 @@ function createFileCardElement(file, effectiveHostView, visibleList, { hideFolde
     if (!action) return;
 
     if (action === 'toggle-select') {
+      // Paint swipe handler already processed non-shift pointerdown
+      if (paintState && !e.shiftKey) return;
       toggleFileSelection(file.id, e.shiftKey, visibleList);
     } else if (action === 'copy-link') {
       copyTextWithFeedback(buildDirectDownloadUrl(file), target);
@@ -487,7 +558,6 @@ export function renderFileList({ stagger = false, flip = false } = {}) {
   el.fileList.className = `file-list ${appState.viewMode === 'grid' ? 'view-grid' : 'view-list'}`;
   el.fileList.innerHTML = '';
 
-  // Auto pop up to parent folder if currentFolder has no remaining files
   if (appState.viewMode === 'tree' && appState.currentFolder) {
     const prefix = `${appState.currentFolder}/`;
     const hasInCurrent = visible.some((f) => (f.relativePath || '').startsWith(prefix));
@@ -504,7 +574,7 @@ export function renderFileList({ stagger = false, flip = false } = {}) {
       el.emptyDesc.textContent = '可以切换上方分类标签或清除搜索词查看全部文件';
     } else if (effectiveHostView) {
       el.emptyTitle.textContent = '还没有共享任何文件';
-      el.emptyDesc.textContent = '拖入文件/文件夹，或使用「零拷贝挂载本地路径」直接分享本机超大文件';
+      el.emptyDesc.textContent = '拖入文件/文件夹、按 Ctrl + V 粘贴截图圈点，或使用零拷贝挂载本机路径';
     } else {
       el.emptyTitle.textContent = '分享者暂未上传文件';
       el.emptyDesc.textContent = '当分享者上传新文件后，页面会自动实时弹出，无需手动刷新';
@@ -555,7 +625,7 @@ export function applyViewModeButtons() {
   el.btnViewTree.classList.toggle('is-active', appState.viewMode === 'tree');
 }
 
-function setViewMode(mode) {
+export function setViewMode(mode) {
   if (appState.viewMode === mode) return;
   appState.viewMode = mode;
   localStorage.setItem('lfs_view_mode', mode);
@@ -564,17 +634,22 @@ function setViewMode(mode) {
 }
 
 export function bindFileEvents() {
+  window.addEventListener('resize', () => requestAnimationFrame(syncChipIndicator));
+
   el.categoryChips.addEventListener('click', (e) => {
     const chip = e.target.closest('.chip[data-cat]');
     if (!chip) return;
     appState.activeCategory = chip.dataset.cat;
     el.categoryChips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-active', c === chip));
+    syncChipIndicator();
     renderFileList();
   });
 
   el.searchInput.addEventListener('input', () => {
     appState.filterKeyword = el.searchInput.value;
-    el.btnClearSearch.classList.toggle('hidden', !appState.filterKeyword);
+    const hasText = Boolean(appState.filterKeyword);
+    el.btnClearSearch.classList.toggle('hidden', !hasText);
+    el.searchKbdHint?.classList.toggle('hidden', hasText);
     renderFileList();
   });
 
@@ -582,6 +657,7 @@ export function bindFileEvents() {
     el.searchInput.value = '';
     appState.filterKeyword = '';
     el.btnClearSearch.classList.add('hidden');
+    el.searchKbdHint?.classList.remove('hidden');
     renderFileList();
     el.searchInput.focus();
   });
@@ -619,22 +695,15 @@ export function bindFileEvents() {
 
   el.btnClearSelection.addEventListener('click', clearSelection);
 
-  let clearConfirmArmed = false;
-  let clearConfirmTimer = null;
-  el.btnClearAll.addEventListener('click', async () => {
-    if (!clearConfirmArmed) {
-      clearConfirmArmed = true;
-      el.btnClearAll.textContent = '再点确认清空';
-      clearConfirmTimer = setTimeout(() => {
-        clearConfirmArmed = false;
-        el.btnClearAll.textContent = '清空';
-      }, 2600);
-      return;
+  bindPaintSwipeCheck();
+
+  // Arc UI Hold to Confirm 长按蓄力清空全部文件
+  bindHoldToConfirm(el.btnClearAll, {
+    holdMs: 950,
+    onShortTap: () => showToast('按住「长按清空」按钮约 1 秒以确认清空'),
+    onConfirm: () => {
+      const allIds = appState.files.map((f) => f.id);
+      if (allIds.length > 0) trashFilesWithUndo(allIds);
     }
-    clearTimeout(clearConfirmTimer);
-    clearConfirmArmed = false;
-    el.btnClearAll.textContent = '清空';
-    const allIds = appState.files.map((f) => f.id);
-    if (allIds.length > 0) trashFilesWithUndo(allIds);
   });
 }

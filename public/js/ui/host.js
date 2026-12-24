@@ -3,6 +3,7 @@ import { escapeHtml, rollNumber } from '../utils.js';
 import { fetchQrSvg, verifyPinApi, updateHostSettingsApi, openHostFolderApi } from '../api.js';
 import { showToast, copyTextWithFeedback } from './toast.js';
 import { syncTabIndicator } from './tabs.js';
+import { triggerQrScanBeam } from './modals.js';
 import { renderFileList } from '../features/files.js';
 import { renderClipList } from '../features/clips.js';
 
@@ -51,7 +52,10 @@ export async function renderHostIpSelector() {
 
   try {
     const svg = await fetchQrSvg(shareUrl);
-    if (svg) el.inlineQrSvg.innerHTML = svg;
+    if (svg) {
+      el.inlineQrSvg.innerHTML = svg;
+      triggerQrScanBeam(el.btnZoomMainQr);
+    }
   } catch (_) {}
 }
 

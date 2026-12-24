@@ -1,15 +1,15 @@
 /* =========================================================
-   拖拽上传舱、上传队列、筛选搜索栏、文件列表/网格卡片与批量操作坞
+   流速感应 SVG 拖拽舱、五态变形进度环、流式筛选胶囊、3D 文件夹与批量操作坞
    ========================================================= */
 
-/* -------- 上传舱与策略栏 -------- */
+/* -------- DawnUI 05·20 Drop Zone + Arc UI File Dropzone -------- */
 .upload-card {
   padding: 16px;
 }
 
 .drop-zone {
-  border: 2px dashed var(--border-strong);
-  border-radius: 16px;
+  position: relative;
+  border-radius: 18px;
   background: var(--surface-subtle);
   padding: 20px 18px;
   display: flex;
@@ -18,20 +18,49 @@
   gap: 16px;
   cursor: pointer;
   outline: none;
+  overflow: hidden;
   transition:
-    border-color 200ms var(--ease-out),
-    background-color 200ms var(--ease-out),
-    transform 200ms var(--ease-out);
+    background-color 220ms var(--ease-out),
+    transform 260ms var(--ease-spring);
+}
+
+/* 自适应 SVG 动态流速虚线环绕框 */
+.drop-svg-border {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.drop-svg-rect {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 2;
+  stroke-dasharray: 8 6;
+  transition: stroke 200ms var(--ease-out), stroke-width 200ms var(--ease-out);
 }
 
 .drop-zone:hover,
 .drop-zone:focus-visible,
 .drop-zone.is-dragover {
-  border-color: var(--accent);
   background: var(--accent-soft);
 }
 
+.drop-zone:hover .drop-svg-rect,
+.drop-zone:focus-visible .drop-svg-rect,
+.drop-zone.is-dragover .drop-svg-rect {
+  stroke: var(--accent);
+}
+
+.drop-zone.is-settled .drop-svg-rect {
+  stroke: var(--success);
+  stroke-dasharray: none;
+}
+
 .drop-icon-circle {
+  position: relative;
+  z-index: 1;
   width: 46px;
   height: 46px;
   border-radius: 14px;
@@ -39,13 +68,16 @@
   color: var(--accent);
   display: grid;
   place-items: center;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.14);
   flex-shrink: 0;
-  transition: transform 240ms var(--ease-spring);
+  transition: transform 260ms var(--ease-spring), background-color 200ms var(--ease-out), color 200ms var(--ease-out);
 }
 
-.drop-zone:hover .drop-icon-circle {
-  transform: translateY(-2px) scale(1.05);
+.drop-zone:hover .drop-icon-circle,
+.drop-zone.is-dragover .drop-icon-circle {
+  transform: translateY(-3px) scale(1.06);
+  background: var(--accent);
+  color: #ffffff;
 }
 
 .drop-icon-circle svg {
@@ -54,6 +86,8 @@
 }
 
 .drop-text-group {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-width: 0;
 }
@@ -79,16 +113,22 @@
 }
 
 .drop-btn-group {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
   flex-shrink: 0;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .drop-zone {
     flex-direction: column;
     text-align: center;
+  }
+  .drop-btn-group {
+    justify-content: center;
   }
 }
 
@@ -99,7 +139,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px 20px;
+  gap: 10px 18px;
 }
 
 .policy-item {
@@ -125,8 +165,16 @@
   font-family: inherit;
 }
 
-.btn-mount-toggle {
+.policy-right-tools {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-mount-toggle,
+.btn-sketch-clip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -143,8 +191,18 @@
   transition: filter 160ms var(--ease-out), transform 140ms var(--ease-out);
 }
 
-.btn-mount-toggle:hover {
+.btn-sketch-clip {
+  border-style: solid;
+}
+
+.btn-mount-toggle:hover,
+.btn-sketch-clip:hover {
   filter: brightness(0.96);
+}
+
+.btn-mount-toggle:active,
+.btn-sketch-clip:active {
+  transform: scale(0.96);
 }
 
 .mount-local-box {
@@ -176,7 +234,7 @@
   border-color: var(--accent);
 }
 
-/* 实时上传队列 */
+/* 实时上传队列 + React Bits Status Mark 五态路径指示器 */
 .upload-queue {
   margin-top: 12px;
   display: flex;
@@ -190,13 +248,13 @@
   background: var(--surface-subtle);
   border: 1px solid var(--border);
   animation: fadeSlideIn 200ms var(--ease-out);
-  transition: transform 240ms var(--ease-spring), opacity 200ms var(--ease-in);
+  transition: transform 240ms var(--ease-spring), opacity 200ms var(--ease-in), border-color 200ms var(--ease-out);
 }
 
 .upload-item.is-done {
   border-color: var(--success);
   background: var(--success-soft);
-  transform: scale(1.012);
+  transform: scale(1.008);
 }
 
 .upload-item-top {
@@ -206,6 +264,47 @@
   gap: 12px;
   margin-bottom: 7px;
   font-size: 13px;
+}
+
+.upload-left-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.status-mark-svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.sm-ring-idle {
+  stroke: var(--text-muted);
+  stroke-dasharray: 3 3;
+}
+
+.sm-ring-prog {
+  stroke: var(--accent);
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  transition: stroke-dashoffset 140ms var(--ease-out);
+}
+
+.sm-path-mark {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  transition: stroke-dashoffset 280ms var(--ease-snappy);
+}
+
+.upload-item.is-done .sm-path-check {
+  stroke: var(--success);
+  stroke-dashoffset: 0;
+}
+
+.upload-item.is-failed .sm-path-cross {
+  stroke: var(--danger);
+  stroke-dashoffset: 0;
 }
 
 .upload-name {
@@ -244,7 +343,7 @@
 
 .progress-track {
   width: 100%;
-  height: 6px;
+  height: 5px;
   border-radius: 999px;
   background: var(--border);
   overflow: hidden;
@@ -264,7 +363,7 @@
   background: var(--success);
 }
 
-/* -------- 文件筛选、搜索与双视图切换栏 -------- */
+/* -------- 文件筛选（BeUI SharedLayoutBg 流式滑块）+ 搜索栏（Glisse SearchField） -------- */
 .files-controls-bar {
   display: flex;
   align-items: center;
@@ -275,28 +374,46 @@
 }
 
 .category-chips {
-  display: flex;
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
   flex-wrap: wrap;
 }
 
+.chip-indicator {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  height: 30px;
+  width: 54px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 2px 8px -2px rgba(var(--accent-rgb), 0.45);
+  pointer-events: none;
+  transition:
+    transform 280ms var(--ease-spring),
+    width 280ms var(--ease-spring);
+}
+
 .chip {
-  height: 32px;
+  position: relative;
+  z-index: 1;
+  height: 30px;
   padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
+  border: none;
+  background: transparent;
   color: var(--text-secondary);
   font-size: 12.5px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition:
-    background-color 180ms var(--ease-out),
-    color 180ms var(--ease-out),
-    border-color 180ms var(--ease-out),
-    transform 140ms var(--ease-out);
+  transition: color 180ms var(--ease-out), transform 120ms var(--ease-out);
 }
 
 .chip:active {
@@ -304,8 +421,6 @@
 }
 
 .chip.is-active {
-  background: var(--accent);
-  border-color: var(--accent);
   color: #ffffff;
 }
 
@@ -318,6 +433,8 @@
 
 .search-wrap {
   position: relative;
+  display: flex;
+  align-items: center;
 }
 
 .search-icon {
@@ -333,8 +450,8 @@
 
 .search-input {
   height: 36px;
-  width: 185px;
-  padding: 0 28px 0 31px;
+  width: 235px;
+  padding: 0 60px 0 31px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface-subtle);
@@ -342,17 +459,35 @@
   font-size: 12.5px;
   font-family: inherit;
   outline: none;
-  transition: border-color 180ms var(--ease-out), background-color 180ms var(--ease-out);
+  transition:
+    border-color 180ms var(--ease-out),
+    background-color 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
 }
 
 .search-input:focus {
   border-color: var(--accent);
   background: var(--surface);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.search-cmd-trigger {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  cursor: pointer;
+  transition: border-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+.search-cmd-trigger:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .search-clear {
   position: absolute;
-  right: 6px;
+  right: 7px;
   top: 50%;
   transform: translateY(-50%);
   width: 20px;
@@ -420,9 +555,9 @@
 .skeleton-row {
   height: 76px;
   border-radius: 15px;
-  background: linear-gradient(90deg, var(--surface-subtle) 25%, var(--border) 50%, var(--surface-subtle) 75%);
+  background: linear-gradient(105deg, var(--surface-subtle) 35%, var(--border) 50%, var(--surface-subtle) 65%);
   background-size: 200% 100%;
-  animation: shimmer 1.4s var(--ease-in-out) infinite;
+  animation: shimmer 1.5s var(--ease-in-out) infinite;
 }
 
 .empty-state {
@@ -455,11 +590,15 @@
   color: var(--text-muted);
 }
 
-/* -------- 文件卡片：列表视图 & 网格视图 -------- */
+/* -------- 文件卡片：列表视图 / 网格视图 / 目录树 (含一划连刷勾选 & 3D 文件夹) -------- */
 .file-list {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+.file-list.is-paint-selecting {
+  user-select: none;
 }
 
 .file-list.view-list {
@@ -476,6 +615,7 @@
 
 .file-item {
   position: relative;
+  overflow: hidden;
   border-radius: 16px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -486,6 +626,7 @@
   gap: 12px;
   animation: cardSettle 260ms var(--ease-out) both;
   transition:
+    transform 200ms var(--ease-snappy),
     border-color 180ms var(--ease-out),
     box-shadow 180ms var(--ease-out),
     background-color 180ms var(--ease-out),
@@ -494,7 +635,7 @@
 
 .file-item.is-pinned {
   border-color: var(--accent-border);
-  background: linear-gradient(180deg, var(--accent-soft) 0%, var(--surface) 55%);
+  background: linear-gradient(180deg, var(--accent-soft) 0%, var(--surface) 58%);
 }
 
 .file-item.is-selected {
@@ -504,6 +645,7 @@
 
 @media (hover: hover) {
   .file-item:hover {
+    transform: translateY(-1.5px);
     border-color: var(--border-strong);
     box-shadow: var(--shadow-card);
   }
@@ -515,6 +657,8 @@
 }
 
 .file-main {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -522,7 +666,7 @@
   flex: 1;
 }
 
-/* 自定义勾选框 */
+/* 自定义勾选框（支持 DawnUI 04·11 按住上下连刷批量勾选） */
 .select-check {
   width: 20px;
   height: 20px;
@@ -533,7 +677,11 @@
   position: relative;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), transform 160ms var(--ease-spring);
+  touch-action: none;
+  transition:
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    transform 160ms var(--ease-spring);
 }
 
 .select-check:active {
@@ -600,19 +748,104 @@
   color: #6366f1;
 }
 
+/* React Bits 3D Folder：悬停前盖微张露出内部双层文档卡片 */
+.folder-3d-stage {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.13);
+  display: grid;
+  place-items: center;
+  perspective: 140px;
+  flex-shrink: 0;
+}
+
+.folder-3d {
+  position: relative;
+  width: 28px;
+  height: 22px;
+}
+
+.folder-3d-back {
+  position: absolute;
+  inset: 0;
+  background: #d97706;
+  border-radius: 3px 5px 4px 4px;
+}
+
+.folder-3d-back::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 0;
+  width: 11px;
+  height: 4px;
+  background: #d97706;
+  border-radius: 3px 3px 0 0;
+}
+
+.folder-3d-sheet {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 2px;
+  height: 15px;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+  transition: transform 260ms var(--ease-spring);
+}
+
+.folder-3d-sheet.sheet-2 {
+  left: 5px;
+  right: 5px;
+  background: #fef3c7;
+}
+
+.folder-3d-flap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 18px;
+  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
+  border-radius: 3px 3px 4px 4px;
+  transform-origin: center bottom;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition: transform 280ms var(--ease-spring);
+}
+
+@media (hover: hover) {
+  .file-item.is-folder-card:hover .folder-3d-flap {
+    transform: rotateX(-26deg) scaleY(0.95);
+  }
+  .file-item.is-folder-card:hover .folder-3d-sheet.sheet-1 {
+    transform: translateY(-5px) rotate(-4deg);
+  }
+  .file-item.is-folder-card:hover .folder-3d-sheet.sheet-2 {
+    transform: translateY(-3px) rotate(4deg);
+  }
+}
+
 .file-thumb-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   opacity: 0;
   filter: blur(6px);
-  transition: opacity 280ms var(--ease-out), filter 280ms var(--ease-out);
+  transition: opacity 280ms var(--ease-out), filter 280ms var(--ease-out), transform 280ms var(--ease-out);
   cursor: zoom-in;
 }
 
 .file-thumb-img.is-loaded {
   opacity: 1;
   filter: blur(0);
+}
+
+@media (hover: hover) {
+  .file-item:hover .file-thumb-img.is-loaded {
+    transform: scale(1.05);
+  }
 }
 
 .file-info {
@@ -643,7 +876,7 @@
   color: var(--success);
 }
 
-/* 文件夹目录树面包屑与文件夹条目卡片 */
+/* 文件夹目录树面包屑 */
 .folder-breadcrumb-bar {
   display: flex;
   align-items: center;
@@ -698,16 +931,6 @@
 .file-item.is-folder-card {
   cursor: pointer;
   background: linear-gradient(90deg, var(--surface-subtle) 0%, var(--surface) 100%);
-}
-
-.file-thumb-box.type-folder {
-  background: rgba(245, 158, 11, 0.14);
-  color: #d97706;
-}
-
-.file-thumb-box.type-folder svg {
-  width: 22px;
-  height: 22px;
 }
 
 .pin-tag {
@@ -805,6 +1028,8 @@
 }
 
 .file-actions {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -826,13 +1051,14 @@
 
 .file-list.view-grid .select-check {
   position: absolute;
-  top: 18px;
-  left: 18px;
-  z-index: 2;
+  top: 10px;
+  left: 10px;
+  z-index: 3;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
 }
 
-.file-list.view-grid .file-thumb-box {
+.file-list.view-grid .file-thumb-box,
+.file-list.view-grid .folder-3d-stage {
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 10;
@@ -865,20 +1091,20 @@
   }
 }
 
-/* -------- 底部悬浮毛玻璃批量操作坞 (Glass Dock) -------- */
+/* -------- 底部悬浮液态玻璃批量操作坞 (Arc UI Selection Toolbar + BeUI Dock) -------- */
 .batch-dock {
   position: fixed;
   left: 50%;
   bottom: 22px;
   transform: translateX(-50%);
   z-index: 200;
-  background: var(--surface-elevated);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid var(--border-strong);
+  background: var(--glass-bg);
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-rim), var(--shadow-float);
   border-radius: 999px;
   padding: 8px 12px 8px 16px;
-  box-shadow: var(--shadow-float);
   display: flex;
   align-items: center;
   gap: 16px;
@@ -914,6 +1140,7 @@
 .batch-meta-text {
   font-size: 13px;
   font-weight: 600;
+  min-width: 96px;
 }
 
 .batch-dock-actions {

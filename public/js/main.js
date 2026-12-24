@@ -1,12 +1,20 @@
 import { appState, el } from './state.js';
 import { fetchBootstrapInfo } from './api.js';
 import { initTheme, bindThemeEvents } from './ui/theme.js';
+import { bindSpotlightDelegation, bindSloshTileEvents } from './ui/effects.js';
 import { showToast } from './ui/toast.js';
 import { syncTabIndicator, renderStats, bindTabEvents } from './ui/tabs.js';
 import { bindModalEvents } from './ui/modals.js';
+import { bindCommandPaletteEvents } from './ui/commandPalette.js';
 import { renderPresence, renderLayoutState, bindHostAndOtpEvents } from './ui/host.js';
-import { applyViewModeButtons, renderFileList, bindFileEvents } from './features/files.js';
-import { bindUploadEvents } from './features/upload.js';
+import {
+  applyViewModeButtons,
+  syncChipIndicator,
+  renderFileList,
+  bindFileEvents
+} from './features/files.js';
+import { enqueueSingleFile, bindUploadEvents } from './features/upload.js';
+import { bindAnnotatorEvents } from './features/annotator.js';
 import { renderClipList, bindClipEvents } from './features/clips.js';
 import { connectSse } from './sse.js';
 
@@ -60,7 +68,10 @@ async function loadBootstrapInfo() {
     renderStats();
     renderFileList({ stagger: true });
     renderClipList();
-    requestAnimationFrame(syncTabIndicator);
+    requestAnimationFrame(() => {
+      syncTabIndicator(false);
+      syncChipIndicator();
+    });
 
     if (appState.authorized) {
       connectSse({ onReloadBootstrap: loadBootstrapInfo });
@@ -81,11 +92,15 @@ function bootstrap() {
   }
 
   bindThemeEvents();
+  bindSpotlightDelegation();
+  bindSloshTileEvents();
   bindTabEvents();
   bindModalEvents();
   bindHostAndOtpEvents({ onReloadBootstrap: loadBootstrapInfo });
   bindFileEvents();
   bindUploadEvents();
+  bindAnnotatorEvents({ onSendFile: enqueueSingleFile });
+  bindCommandPaletteEvents({ onSendFile: enqueueSingleFile });
   bindClipEvents();
   registerPwaServiceWorker();
 

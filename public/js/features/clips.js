@@ -2,6 +2,7 @@ import { appState, el } from '../state.js';
 import { formatTime, escapeHtml } from '../utils.js';
 import { createClipApi, deleteClipApi, clearClipsApi } from '../api.js';
 import { showToast, copyTextWithFeedback } from '../ui/toast.js';
+import { emitSparkBurst, bindHoldToConfirm } from '../ui/effects.js';
 import { renderStats } from '../ui/tabs.js';
 import { openQrModal } from '../ui/modals.js';
 
@@ -20,7 +21,7 @@ export function renderClipList() {
 
   appState.clips.forEach((clip) => {
     const li = document.createElement('li');
-    li.className = 'clip-card';
+    li.className = 'clip-card spotlight-surface';
     const urlMatch = /https?:\/\/[^\s"'<>]+/i.exec(clip.content);
     const lineCount = clip.content.split(/\r?\n/).length;
     const isLongClip = clip.content.length > 360 || lineCount > 7;
@@ -101,6 +102,7 @@ export async function publishClip() {
       renderStats();
       renderClipList();
     }
+    emitSparkBurst(el.btnSendClip, '#3b82f6');
     showToast('已发布到局域网剪贴板');
   } catch (err) {
     showToast(err.message, true);
@@ -137,13 +139,17 @@ export function bindClipEvents() {
 
   el.btnSendClip.addEventListener('click', publishClip);
 
-  el.btnClearClips.addEventListener('click', async () => {
-    const ok = await clearClipsApi();
-    if (ok) {
-      appState.clips = [];
-      renderStats();
-      renderClipList();
-      showToast('已清空剪贴板记录');
+  bindHoldToConfirm(el.btnClearClips, {
+    holdMs: 950,
+    onShortTap: () => showToast('按住「长按清空」按钮约 1 秒以确认清空剪贴板'),
+    onConfirm: async () => {
+      const ok = await clearClipsApi();
+      if (ok) {
+        appState.clips = [];
+        renderStats();
+        renderClipList();
+        showToast('已清空剪贴板记录');
+      }
     }
   });
 }

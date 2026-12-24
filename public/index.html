@@ -17,6 +17,9 @@
   <link rel="stylesheet" href="/css/modals.css" />
 </head>
 <body>
+  <!-- 关键完成时刻单层星火微粒子画布 (React Bits Click Spark) -->
+  <canvas id="sparkCanvas" class="spark-canvas" aria-hidden="true"></canvas>
+
   <!-- 全屏拖拽感应层 -->
   <div id="globalDragVeil" class="drag-veil hidden" aria-hidden="true">
     <div class="drag-veil-box">
@@ -29,8 +32,17 @@
     </div>
   </div>
 
-  <!-- 顶部轻提示与可撤销通知宿主 -->
+  <!-- 顶部纵深堆叠手势通知宿主 (DawnUI / BeUI Animated Toast Stack) -->
   <div id="toastHost" class="toast-host" aria-live="polite"></div>
+
+  <!-- 顶部灵动传输岛 (BeUI Dynamic Island：后台上传跨页实时胶囊) -->
+  <button id="dynamicIsland" type="button" class="dynamic-island" aria-label="查看实时传输进度">
+    <svg class="island-ring-svg" viewBox="0 0 24 24" fill="none">
+      <circle class="island-ring-track" cx="12" cy="12" r="9" stroke-width="2.6" />
+      <circle id="islandRingFill" class="island-ring-fill" cx="12" cy="12" r="9" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="56.55" stroke-dashoffset="56.55" />
+    </svg>
+    <span id="islandText" class="tabular">正在传输…</span>
+  </button>
 
   <!-- 主舞台容器（弹窗打开时整体轻微后缩产生纵深层次） -->
   <div id="appStage" class="app-stage">
@@ -45,7 +57,7 @@
       <span id="offlineText">与共享主机的实时连接已断开，正在自动重连…</span>
     </div>
 
-    <!-- 顶部毛玻璃导航栏 -->
+    <!-- 顶部液态毛玻璃导航栏 -->
     <header class="app-header">
       <div class="container header-inner">
         <div class="brand">
@@ -67,6 +79,15 @@
         </div>
 
         <div class="header-right">
+          <!-- 全局瞬时命令面板按钮 (Ctrl + K) -->
+          <button id="btnOpenCmdPalette" type="button" class="btn btn-ghost btn-sm" title="打开全局搜索与快捷命令 (Ctrl + K)">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+            </svg>
+            <span class="hide-xs">快搜</span>
+            <kbd class="kbd-hint hide-xs">Ctrl K</kbd>
+          </button>
+
           <!-- 在线设备实时感知胶囊 -->
           <div class="presence-wrap">
             <button id="btnPresence" type="button" class="btn btn-ghost btn-sm presence-pill" aria-expanded="false">
@@ -96,7 +117,7 @@
             </button>
           </div>
 
-          <!-- 深浅色主题切换 -->
+          <!-- 深浅色主题切换 (支持 View Transitions 圆形扩散) -->
           <button id="btnThemeToggle" class="icon-btn" type="button" aria-label="切换深色或浅色外观" title="切换深浅色主题">
             <svg class="theme-icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="4"/>
@@ -132,30 +153,31 @@
 
       <!-- 主工作区 -->
       <div id="workspaceArea" class="workspace-wrapper hidden">
-        <!-- 顶部实时统计概览条（含磁盘可用空间） -->
+        <!-- 顶部实时统计概览条（含指针追光 & React Bits Slosh Gauge 液体水位槽） -->
         <section class="stats-strip stats-strip-4" aria-label="共享概览统计">
-          <div class="stat-tile">
+          <div class="stat-tile spotlight-surface">
             <span class="stat-label">当前共享文件</span>
             <div class="stat-value-row">
               <strong id="statFileCount" class="stat-num tabular">0</strong>
               <span id="statTotalBytes" class="stat-unit">共 0 B</span>
             </div>
           </div>
-          <div class="stat-tile">
+          <div class="stat-tile spotlight-surface">
             <span class="stat-label">累计下载次数</span>
             <div class="stat-value-row">
               <strong id="statDownloadCount" class="stat-num tabular">0</strong>
               <span class="stat-unit">次局域网直传</span>
             </div>
           </div>
-          <div class="stat-tile stat-tile-clickable" id="statClipTile" role="button" tabindex="0">
+          <div class="stat-tile stat-tile-clickable spotlight-surface" id="statClipTile" role="button" tabindex="0">
             <span class="stat-label">共享文本剪贴板</span>
             <div class="stat-value-row">
               <strong id="statClipCount" class="stat-num tabular">0</strong>
               <span class="stat-unit stat-link-hint">条文本/链接 →</span>
             </div>
           </div>
-          <div class="stat-tile" id="statDiskTile">
+          <div class="stat-tile spotlight-surface" id="statDiskTile">
+            <canvas id="diskSloshCanvas" class="disk-slosh-canvas" aria-hidden="true"></canvas>
             <span class="stat-label">主机可用磁盘空间</span>
             <div class="stat-value-row">
               <strong id="statDiskFree" class="stat-num stat-num-sm tabular">--</strong>
@@ -175,7 +197,7 @@
                 </div>
               </div>
 
-              <!-- 同屏内嵌二维码 + 说明（点击可原位放大） -->
+              <!-- 同屏内嵌二维码（带激光扫掠显影） -->
               <div class="inline-qr-banner">
                 <button id="btnZoomMainQr" type="button" class="inline-qr-thumb" title="点击放大二维码" aria-label="放大共享主页二维码">
                   <div id="inlineQrSvg" class="inline-qr-svg"></div>
@@ -213,7 +235,7 @@
                 <span class="mdns-badge">mDNS</span>
                 <code id="mdnsUrlDisplay" class="mdns-url-code">http://lan-share.local:8080</code>
                 <button id="btnCopyMdnsUrl" type="button" class="btn-text-mini btn-copy">
-                  <span class="copy-state copy-idle">复制域名</span>
+                  <span class="copy-state copy-idle">复制</span>
                   <span class="copy-state copy-done" aria-hidden="true">✓ 已复制</span>
                 </button>
               </div>
@@ -284,7 +306,7 @@
 
           <!-- 右栏：主内容舞台 -->
           <section class="content-column">
-            <!-- 毛毛虫滑动分段标签栏 + 全局打包下载按钮 -->
+            <!-- 液态差速水滴透镜标签栏 (支持按住拖拽切换) + 全局打包下载按钮 -->
             <div class="stage-topbar">
               <div id="segmentedTabs" class="segmented-tabs" role="tablist" aria-label="内容分区">
                 <div id="tabIndicator" class="tab-indicator" aria-hidden="true"></div>
@@ -320,12 +342,15 @@
 
             <!-- ============ 分区 1：文件共享 ============ -->
             <div id="panelFiles" class="tab-panel" role="tabpanel">
-              <!-- 多功能上传舱 -->
+              <!-- 多功能上传舱 (DawnUI 流速感应 SVG 虚线环绕框) -->
               <div id="uploadDropCard" class="card upload-card hidden">
                 <input id="fileInput" type="file" multiple class="sr-only" />
                 <input id="folderInput" type="file" webkitdirectory directory multiple class="sr-only" />
 
                 <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="拖拽文件或文件夹到此上传">
+                  <svg class="drop-svg-border" aria-hidden="true">
+                    <rect id="dropSvgRect" class="drop-svg-rect" x="1" y="1" width="99%" height="98%" rx="17" ry="17" />
+                  </svg>
                   <div class="drop-icon-circle">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -334,7 +359,7 @@
                     </svg>
                   </div>
                   <div class="drop-text-group">
-                    <p class="drop-title">拖拽文件或整个文件夹到这里，或直接 <code>Ctrl + V</code> 粘贴</p>
+                    <p class="drop-title">拖拽文件或整个文件夹到这里，或 <code>Ctrl + V</code> 粘贴截图圈点快传</p>
                     <p class="drop-sub">大文件自动分片断点续传 · 支持超 4GB ZIP64 流式打包</p>
                   </div>
                   <div class="drop-btn-group">
@@ -343,19 +368,19 @@
                   </div>
                 </div>
 
-                <!-- 上传附加策略栏 + 本机零拷贝路径挂载开关 -->
+                <!-- 上传附加策略栏 + 截图画板 & 零拷贝挂载快捷入口 -->
                 <div class="upload-policy-bar">
                   <div class="policy-item">
-                    <label for="selectMaxDl" class="policy-label">下载次数限制：</label>
+                    <label for="selectMaxDl" class="policy-label">下载限制：</label>
                     <select id="selectMaxDl" class="policy-select">
                       <option value="0">不限次数</option>
-                      <option value="1">下载 1 次后自动销毁（阅后即焚）</option>
-                      <option value="3">下载 3 次后自动销毁</option>
-                      <option value="10">下载 10 次后自动销毁</option>
+                      <option value="1">下载 1 次销毁（阅后即焚）</option>
+                      <option value="3">下载 3 次后销毁</option>
+                      <option value="10">下载 10 次后销毁</option>
                     </select>
                   </div>
                   <div class="policy-item">
-                    <label for="selectExpireMin" class="policy-label">自动过期清理：</label>
+                    <label for="selectExpireMin" class="policy-label">自动清理：</label>
                     <select id="selectExpireMin" class="policy-select">
                       <option value="0">长期保留</option>
                       <option value="15">15 分钟后清理</option>
@@ -363,13 +388,21 @@
                       <option value="480">8 小时后清理</option>
                     </select>
                   </div>
-                  <button id="btnToggleMountBar" type="button" class="btn-mount-toggle hidden" aria-expanded="false">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-                      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-                    </svg>
-                    <span>零拷贝挂载本地路径</span>
-                  </button>
+                  <div class="policy-right-tools">
+                    <button id="btnPasteAnnotate" type="button" class="btn-sketch-clip" title="读取系统剪贴板截图进行圈点或马赛克打码后发送">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                      </svg>
+                      <span>截图圈点快传</span>
+                    </button>
+                    <button id="btnToggleMountBar" type="button" class="btn-mount-toggle hidden" aria-expanded="false">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                      </svg>
+                      <span>零拷贝挂载路径</span>
+                    </button>
+                  </div>
                 </div>
 
                 <!-- 房主专享：零拷贝挂载本地文件/文件夹折叠栏 -->
@@ -389,23 +422,25 @@
               <!-- 文件浏览、筛选与列表卡片 -->
               <div class="card files-card">
                 <div class="files-controls-bar">
-                  <!-- 分类胶囊过滤 -->
+                  <!-- BeUI SharedLayoutBg 流式分类胶囊 -->
                   <div id="categoryChips" class="category-chips" role="group" aria-label="文件类型筛选">
+                    <div id="chipIndicator" class="chip-indicator" aria-hidden="true"></div>
                     <button type="button" data-cat="all" class="chip is-active">全部</button>
                     <button type="button" data-cat="image" class="chip">图片</button>
                     <button type="button" data-cat="media" class="chip">音视频</button>
                     <button type="button" data-cat="doc" class="chip">文档</button>
-                    <button type="button" data-cat="archive" class="chip">压缩包/程序</button>
+                    <button type="button" data-cat="archive" class="chip">压缩包</button>
                     <button type="button" data-cat="code" class="chip">代码</button>
                   </div>
 
-                  <!-- 搜索 + 排序 + 视图切换（平铺列表 / 网格卡片 / 文件夹层级） -->
+                  <!-- 搜索 + 排序 + 视图切换 + 长按蓄力清空 -->
                   <div class="files-right-tools">
                     <div class="search-wrap">
                       <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
                       </svg>
-                      <input id="searchInput" type="text" class="search-input" placeholder="搜索文件名或备注…" aria-label="搜索文件" />
+                      <input id="searchInput" type="text" class="search-input" placeholder="搜索文件或备注…" aria-label="搜索文件" />
+                      <kbd id="searchKbdHint" class="kbd-hint search-cmd-trigger" title="打开全局命令面板 (Ctrl + K)">Ctrl K</kbd>
                       <button id="btnClearSearch" type="button" class="search-clear hidden" aria-label="清除搜索">×</button>
                     </div>
 
@@ -429,14 +464,18 @@
                           <rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>
                         </svg>
                       </button>
-                      <button id="btnViewTree" type="button" class="view-btn" title="文件夹目录树视图" aria-label="文件夹视图">
+                      <button id="btnViewTree" type="button" class="view-btn" title="3D 文件夹目录树视图" aria-label="文件夹视图">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                           <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z"/>
                         </svg>
                       </button>
                     </div>
 
-                    <button id="btnClearAll" type="button" class="btn btn-danger-ghost btn-sm hidden">清空</button>
+                    <!-- Arc UI Hold to Confirm 长按蓄力清空 -->
+                    <button id="btnClearAll" type="button" class="btn btn-danger-ghost btn-sm btn-hold-confirm hidden" title="长按 1 秒清空全部共享文件（仍可撤销）">
+                      <span class="hold-fill" aria-hidden="true"></span>
+                      <span class="hold-label">长按清空</span>
+                    </button>
                   </div>
                 </div>
 
@@ -468,7 +507,7 @@
                   <p id="emptyDesc" class="empty-desc">拖入上方区域即可开始局域网高速分享</p>
                 </div>
 
-                <!-- 文件列表 / 网格 / 目录树容器 -->
+                <!-- 文件列表 / 网格 / 目录树容器（勾选框支持按住上下一划连刷勾选） -->
                 <ul id="fileList" class="file-list view-list" aria-live="polite"></ul>
               </div>
             </div>
@@ -492,7 +531,10 @@
               <div class="card clips-list-card">
                 <div class="clips-head">
                   <h2 class="card-title">共享剪贴板动态</h2>
-                  <button id="btnClearClips" type="button" class="btn btn-danger-ghost btn-sm hidden">清空记录</button>
+                  <button id="btnClearClips" type="button" class="btn btn-danger-ghost btn-sm btn-hold-confirm hidden" title="长按 1 秒清空全部剪贴板记录">
+                    <span class="hold-fill" aria-hidden="true"></span>
+                    <span class="hold-label">长按清空</span>
+                  </button>
                 </div>
                 <div id="clipsEmptyState" class="empty-state hidden">
                   <h3 class="empty-title">剪贴板还是空的</h3>
@@ -507,7 +549,7 @@
     </main>
   </div>
 
-  <!-- 底部悬浮毛玻璃批量操作坞 (Glass Batch Dock) -->
+  <!-- 底部悬浮液态毛玻璃批量操作坞 (Glass Batch Dock) -->
   <div id="batchDock" class="batch-dock hidden" role="toolbar" aria-label="批量文件操作">
     <div class="batch-dock-info">
       <span class="batch-count-badge tabular" id="batchCountNum">0</span>
@@ -583,6 +625,76 @@
         </div>
       </div>
       <div id="previewBody" class="preview-body"></div>
+    </div>
+  </div>
+
+  <!-- BeUI Command Palette：Ctrl + K 全局瞬时命令与跨区检索面板 -->
+  <div id="cmdModalBackdrop" class="modal-backdrop cmd-backdrop hidden" role="dialog" aria-modal="true" aria-label="全局搜索与命令面板">
+    <div id="cmdModalPanel" class="modal-panel cmd-panel">
+      <div class="cmd-search-bar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+        </svg>
+        <input id="cmdInput" type="text" class="cmd-input" placeholder="搜索所有共享文件、剪贴板内容，或输入快捷操作指令…" autocomplete="off" />
+        <kbd class="kbd-hint">ESC</kbd>
+      </div>
+      <div class="cmd-list-wrap">
+        <div id="cmdActiveBg" class="cmd-active-bg hidden" aria-hidden="true"></div>
+        <ul id="cmdList" class="cmd-list" role="listbox"></ul>
+        <div id="cmdEmpty" class="cmd-empty hidden">未找到匹配的文件、剪贴板记录或操作指令</div>
+      </div>
+      <div class="cmd-foot">
+        <span>跨区秒搜：文件 / 剪贴板 / 视图与主题动作</span>
+        <div class="cmd-foot-keys">
+          <span><kbd class="kbd-hint">↑↓</kbd> 选择</span>
+          <span><kbd class="kbd-hint">Enter</kbd> 执行</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PicRope 灵感：截图圈点与马赛克打码快传画板 -->
+  <div id="annotatorBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="annotatorTitle">
+    <div id="annotatorPanel" class="modal-panel annotator-panel">
+      <div class="modal-head">
+        <div>
+          <h3 id="annotatorTitle" class="modal-title">截图圈点与打码快传</h3>
+        </div>
+        <button id="btnCloseAnnotator" type="button" class="icon-btn" aria-label="关闭标注画板">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="annotator-toolbar">
+        <div id="annotatorToolGroup" class="annotator-tools-left" role="group" aria-label="标注工具">
+          <button type="button" class="anno-tool-btn is-active" data-tool="rect">重点方框</button>
+          <button type="button" class="anno-tool-btn" data-tool="arrow">指向箭头</button>
+          <button type="button" class="anno-tool-btn" data-tool="pen">自由画笔</button>
+          <button type="button" class="anno-tool-btn" data-tool="mosaic">马赛克打码</button>
+        </div>
+        <div class="annotator-tools-right">
+          <button type="button" class="anno-color-dot is-active" data-color="#ef4444" style="background:#ef4444" aria-label="红色"></button>
+          <button type="button" class="anno-color-dot" data-color="#f59e0b" style="background:#f59e0b" aria-label="琥珀橙"></button>
+          <button type="button" class="anno-color-dot" data-color="#10b981" style="background:#10b981" aria-label="翠绿色"></button>
+          <button type="button" class="anno-color-dot" data-color="#3b82f6" style="background:#3b82f6" aria-label="亮蓝色"></button>
+          <button id="btnAnnoUndo" type="button" class="btn btn-ghost btn-sm" title="撤销上一步 (Ctrl + Z)">撤销</button>
+          <button id="btnAnnoReset" type="button" class="btn btn-ghost btn-sm">清空标注</button>
+        </div>
+      </div>
+
+      <div class="annotator-stage">
+        <canvas id="annotatorCanvas" class="annotator-canvas"></canvas>
+      </div>
+
+      <div class="annotator-foot">
+        <input id="annotatorFilename" type="text" class="annotator-name-input" placeholder="截图文件名…" />
+        <div class="modal-head-actions">
+          <button id="btnAnnoSendRaw" type="button" class="btn btn-ghost btn-sm">直接发原图</button>
+          <button id="btnAnnoSendFinal" type="button" class="btn btn-primary btn-sm">发送标注图到共享</button>
+        </div>
+      </div>
     </div>
   </div>
 

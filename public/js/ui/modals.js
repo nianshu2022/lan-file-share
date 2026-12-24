@@ -3,7 +3,14 @@ import { escapeHtml } from '../utils.js';
 import { fetchQrSvg } from '../api.js';
 import { copyTextWithFeedback } from './toast.js';
 
-function applyTriggerOrigin(panelEl, triggerEl) {
+export function triggerQrScanBeam(containerEl) {
+  if (!containerEl) return;
+  containerEl.classList.remove('qr-scan-beam');
+  void containerEl.offsetWidth;
+  containerEl.classList.add('qr-scan-beam');
+}
+
+export function applyTriggerOrigin(panelEl, triggerEl) {
   if (!triggerEl || !panelEl) {
     if (panelEl) panelEl.style.transformOrigin = 'center center';
     return;
@@ -28,19 +35,33 @@ export async function openQrModal(title, targetText, triggerEl, subtitle = '') {
 
   try {
     const svg = await fetchQrSvg(targetText);
-    if (svg) el.qrSvgBox.innerHTML = svg;
+    if (svg) {
+      el.qrSvgBox.innerHTML = svg;
+      triggerQrScanBeam(el.qrSvgBox);
+    }
   } catch (_) {}
 }
 
 export function closeModalWithMotion(backdropEl, onClosed) {
-  if (backdropEl.classList.contains('hidden')) return;
+  if (!backdropEl || backdropEl.classList.contains('hidden')) return;
   backdropEl.classList.add('is-closing');
-  el.appStage.classList.remove('is-receded');
+
+  // Only remove receded state if no other modal remains open
+  const otherOpen = [
+    el.qrModalBackdrop,
+    el.previewModalBackdrop,
+    el.cmdModalBackdrop,
+    el.annotatorBackdrop
+  ].some((m) => m && m !== backdropEl && !m.classList.contains('hidden'));
+  if (!otherOpen) {
+    el.appStage.classList.remove('is-receded');
+  }
+
   setTimeout(() => {
     backdropEl.classList.add('hidden');
     backdropEl.classList.remove('is-closing');
     if (onClosed) onClosed();
-  }, 200);
+  }, 195);
 }
 
 function getPreviewableList() {
@@ -150,8 +171,11 @@ export function bindModalEvents() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      closeModalWithMotion(el.qrModalBackdrop);
-      closePreview();
+      if (!el.qrModalBackdrop.classList.contains('hidden')) {
+        closeModalWithMotion(el.qrModalBackdrop);
+      } else if (!el.previewModalBackdrop.classList.contains('hidden')) {
+        closePreview();
+      }
       el.presencePopover.classList.add('hidden');
     } else if (!el.previewModalBackdrop.classList.contains('hidden')) {
       if (e.key === 'ArrowLeft') stepPreviewGallery(-1);

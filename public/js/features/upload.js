@@ -7,20 +7,118 @@ import {
   mountLocalPathApi
 } from '../api.js';
 import { showToast } from '../ui/toast.js';
+import { emitSparkBurst, updateDiskSloshLevel } from '../ui/effects.js';
 import { switchTab, renderStats } from '../ui/tabs.js';
 import { renderFileList } from './files.js';
+import { openScreenshotAnnotator, readClipboardImageAndAnnotate } from './annotator.js';
 
 const uploadPendingQueue = [];
+const liveJobs = new Set();
 let activeUploads = 0;
 const MAX_CONCURRENT_UPLOADS = 3;
 
-// Files >= 8 MB automatically use 4 MB resumable chunked upload with auto-retry
 const CHUNK_THRESHOLD_BYTES = 8 * 1024 * 1024;
 const CHUNK_SIZE_BYTES = 4 * 1024 * 1024;
 const MAX_CHUNK_RETRIES = 4;
+const STATUS_CIRC = 2 * Math.PI * 7; // r=7 => 43.98
+const ISLAND_CIRC = 2 * Math.PI * 9; // r=9 => 56.55
+
+let islandHideTimer = null;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// ---------------- BeUI Dynamic Island：顶部灵动传输岛同步 ----------------
+function syncDynamicIsland(justFinished = false) {
+  const island = el.dynamicIsland;
+  if (!island) return;
+
+  const jobs = Array.from(liveJobs).filter((j) => !j.cancelled);
+  const totalJobs = jobs.length + uploadPendingQueue.filter((j) => !j.cancelled).length;
+
+  if (totalJobs === 0) {
+    if (justFinished) {
+      clearTimeout(islandHideTimer);
+      island.classList.add('is-visible', 'is-complete');
+      el.islandRingFill.style.strokeDashoffset = '0';
+      el.islandText.textContent = '✓ 全部文件已同步完成';
+      islandHideTimer = setTimeout(() => {
+        island.classList.remove('is-visible', 'is-complete');
+      }, 1500);
+    } else if (!island.classList.contains('is-complete')) {
+      island.classList.remove('is-visible');
+    }
+    return;
+  }
+
+  clearTimeout(islandHideTimer);
+  island.classList.remove('is-complete');
+  island.classList.add('is-visible');
+
+  let sumLoaded = 0;
+  let sumTotal = 0;
+  let sumSpeed = 0;
+  jobs.forEach((j) => {
+    sumLoaded += j.loadedBytes || 0;
+    sumTotal += j.file.size || 0;
+    sumSpeed += j.speedBps || 0;
+  });
+  uploadPendingQueue.forEach((j) => {
+    if (!j.cancelled) sumTotal += j.file.size || 0;
+  });
+
+  const ratio = sumTotal > 0 ? Math.min(1, sumLoaded / sumTotal) : 0;
+  const pct = Math.round(ratio * 100);
+  el.islandRingFill.style.strokeDashoffset = (ISLAND_CIRC * (1 - ratio)).toFixed(2);
+  el.islandText.textContent = `传输中 ${totalJobs} 项 · ${pct}%${sumSpeed > 0 ? ` · ${formatBytes(sumSpeed)}/s` : ''}`;
+}
+
+// ---------------- DawnUI 05·20 Drop Zone：流速感应 SVG 虚线引擎 ----------------
+const dropDashState = {
+  offset: 0,
+  speed: 8, // 静止微速
+  targetSpeed: 8,
+  active: false,
+  raf: 0
+};
+
+function startDropDashAnimation(targetSpeed) {
+  dropDashState.targetSpeed = targetSpeed;
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced || !el.dropSvgRect) return;
+  if (dropDashState.raf) return;
+
+  let lastTs = performance.now();
+  const tick = (now) => {
+    const dt = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+    dropDashState.speed += (dropDashState.targetSpeed - dropDashState.speed) * Math.min(1, dt * 6);
+    dropDashState.offset = (dropDashState.offset - dropDashState.speed * dt) % 280;
+    el.dropSvgRect.style.strokeDashoffset = dropDashState.offset.toFixed(2);
+
+    if (dropDashState.targetSpeed === 0 && dropDashState.speed < 0.4) {
+      dropDashState.raf = 0;
+      return;
+    }
+    dropDashState.raf = requestAnimationFrame(tick);
+  };
+  dropDashState.raf = requestAnimationFrame(tick);
+}
+
+function pulseDropZoneSettled() {
+  if (!el.dropZone) return;
+  el.dropZone.classList.add('is-settled');
+  el.dropZone.animate(
+    [
+      { transform: 'scale(1.018)' },
+      { transform: 'scale(1)' }
+    ],
+    { duration: 360, easing: 'cubic-bezier(0.34, 1.52, 0.64, 1)' }
+  );
+  setTimeout(() => {
+    el.dropZone.classList.remove('is-settled');
+  }, 520);
 }
 
 export function enqueueFilesForUpload(fileItems) {
@@ -35,9 +133,19 @@ export function enqueueFilesForUpload(fileItems) {
     const row = document.createElement('div');
     row.className = 'upload-item';
     const displayLabel = relativePath || file.name;
+
+    // React Bits Status Mark：五态无缝路径变形 SVG 指示器
     row.innerHTML = `
       <div class="upload-item-top">
-        <span class="upload-name" title="${escapeHtml(displayLabel)}">${escapeHtml(displayLabel)}</span>
+        <div class="upload-left-box">
+          <svg class="status-mark-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle class="sm-ring-idle" cx="10" cy="10" r="7" stroke-width="1.8" />
+            <circle class="sm-ring-prog" cx="10" cy="10" r="7" stroke-width="2" stroke-linecap="round" stroke-dasharray="43.98" stroke-dashoffset="43.98" />
+            <path class="sm-path-mark sm-path-check" d="M6.3 10.3L8.9 12.9L13.8 7.5" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+            <path class="sm-path-mark sm-path-cross" d="M7 7L13 13M13 7L7 13" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          <span class="upload-name" title="${escapeHtml(displayLabel)}">${escapeHtml(displayLabel)}</span>
+        </div>
         <div class="upload-right-box">
           <span class="upload-meta tabular">排队中 · ${formatBytes(file.size)}</span>
           <button type="button" class="upload-cancel-btn">取消</button>
@@ -55,13 +163,17 @@ export function enqueueFilesForUpload(fileItems) {
       row,
       cancelled: false,
       xhr: null,
-      sessionId: ''
+      sessionId: '',
+      loadedBytes: 0,
+      speedBps: 0
     };
 
     row.querySelector('.upload-cancel-btn').addEventListener('click', () => {
       job.cancelled = true;
+      liveJobs.delete(job);
       if (job.xhr) job.xhr.abort();
       if (job.sessionId) cancelChunkUploadApi(job.sessionId);
+      syncDynamicIsland(false);
       row.style.opacity = '0';
       setTimeout(() => {
         row.remove();
@@ -72,6 +184,7 @@ export function enqueueFilesForUpload(fileItems) {
     uploadPendingQueue.push(job);
   });
 
+  syncDynamicIsland(false);
   pumpUploadQueue();
 }
 
@@ -80,14 +193,35 @@ function pumpUploadQueue() {
     const job = uploadPendingQueue.shift();
     if (job.cancelled) continue;
     activeUploads++;
+    liveJobs.add(job);
     const runner = job.file.size >= CHUNK_THRESHOLD_BYTES
       ? runChunkedResumableJob(job)
       : runSingleStreamJob(job);
     runner.finally(() => {
       activeUploads--;
+      liveJobs.delete(job);
       pumpUploadQueue();
+      syncDynamicIsland(activeUploads === 0 && uploadPendingQueue.length === 0);
     });
   }
+}
+
+function updateRowVisualProgress(job, loaded, total, speedBps, etaSec) {
+  const { row } = job;
+  const ratio = total > 0 ? Math.min(1, loaded / total) : 1;
+  job.loadedBytes = loaded;
+  job.speedBps = speedBps;
+
+  row.querySelector('.progress-bar').style.transform = `scaleX(${ratio.toFixed(4)})`;
+  const progCircle = row.querySelector('.sm-ring-prog');
+  if (progCircle) {
+    progCircle.style.strokeDashoffset = (STATUS_CIRC * (1 - ratio)).toFixed(2);
+  }
+  const pct = Math.round(ratio * 100);
+  row.querySelector('.upload-meta').textContent =
+    `${pct}% · ${formatBytes(speedBps)}/s${etaSec > 1 ? ` · 剩 ${etaSec}s` : ''}`;
+
+  syncDynamicIsland(false);
 }
 
 function finalizeRowSuccess(job, uploadedDto) {
@@ -95,10 +229,14 @@ function finalizeRowSuccess(job, uploadedDto) {
   const metaEl = row.querySelector('.upload-meta');
   const barEl = row.querySelector('.progress-bar');
   row.querySelector('.upload-cancel-btn')?.remove();
+  row.querySelector('.sm-ring-idle')?.remove();
+  row.querySelector('.sm-ring-prog')?.remove();
 
   barEl.style.transform = 'scaleX(1)';
   row.classList.add('is-done');
   metaEl.textContent = `✓ 已完成 (${formatBytes(file.size)})`;
+  emitSparkBurst(row.querySelector('.status-mark-svg'), '#10b981');
+  updateDiskSloshLevel(undefined, 0.75);
 
   if (uploadedDto && !appState.files.some((f) => f.id === uploadedDto.id)) {
     appState.files.unshift(uploadedDto);
@@ -120,6 +258,9 @@ function finalizeRowError(job, message) {
   const metaEl = row.querySelector('.upload-meta');
   const barEl = row.querySelector('.progress-bar');
   row.querySelector('.upload-cancel-btn')?.remove();
+  row.querySelector('.sm-ring-idle')?.remove();
+  row.querySelector('.sm-ring-prog')?.remove();
+  row.classList.add('is-failed');
   metaEl.textContent = `✕ ${message}`;
   barEl.style.background = 'var(--danger)';
   showToast(message, true);
@@ -161,7 +302,6 @@ function sendOneChunk(job, sessionId, offset, blob, onChunkProgress) {
 async function runChunkedResumableJob(job) {
   const { file, relativePath, maxDl, expireMin, row } = job;
   const metaEl = row.querySelector('.upload-meta');
-  const barEl = row.querySelector('.progress-bar');
 
   try {
     const initData = await initChunkUploadApi({
@@ -195,16 +335,12 @@ async function runChunkedResumableJob(job) {
       try {
         const res = await sendOneChunk(job, job.sessionId, offset, chunkBlob, (inFlight) => {
           const currentLoaded = Math.min(file.size, offset + inFlight);
-          const ratio = currentLoaded / file.size;
-          barEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
-
           const elapsedSec = Math.max(0.1, (performance.now() - startedAt) / 1000);
           const newlySent = Math.max(0, currentLoaded - initialOffset);
           const speedBps = newlySent / elapsedSec;
           const remainBytes = Math.max(0, file.size - currentLoaded);
           const etaSec = speedBps > 0 ? Math.ceil(remainBytes / speedBps) : 0;
-          const pct = Math.round(ratio * 100);
-          metaEl.textContent = `${pct}% · ${formatBytes(speedBps)}/s${etaSec > 1 ? ` · 剩 ${etaSec}s` : ''}`;
+          updateRowVisualProgress(job, currentLoaded, file.size, speedBps, etaSec);
         });
 
         if (job.cancelled || res.aborted) return;
@@ -217,7 +353,6 @@ async function runChunkedResumableJob(job) {
           }
           offset = typeof res.data.offset === 'number' ? res.data.offset : end;
         } else if (res.status === 409 && typeof res.data?.offset === 'number') {
-          // Server reported authoritative disk offset, realign automatically
           offset = res.data.offset;
         } else if (res.status === 413 || res.status === 507 || res.status === 403 || res.status === 401) {
           finalizeRowError(job, res.data?.error || '上传被拒绝');
@@ -250,10 +385,7 @@ async function runChunkedResumableJob(job) {
 // ---------------- 小文件高速单流直传 ----------------
 function runSingleStreamJob(job) {
   return new Promise((resolve) => {
-    const { file, relativePath, maxDl, expireMin, row } = job;
-    const metaEl = row.querySelector('.upload-meta');
-    const barEl = row.querySelector('.progress-bar');
-
+    const { file, relativePath, maxDl, expireMin } = job;
     const xhr = new XMLHttpRequest();
     job.xhr = xhr;
     const startedAt = performance.now();
@@ -270,15 +402,11 @@ function runSingleStreamJob(job) {
 
     xhr.upload.onprogress = (evt) => {
       if (!evt.lengthComputable || job.cancelled) return;
-      const ratio = file.size > 0 ? Math.min(1, evt.loaded / evt.total) : 1;
-      barEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
-
       const elapsedSec = Math.max(0.1, (performance.now() - startedAt) / 1000);
       const speedBps = evt.loaded / elapsedSec;
       const remainBytes = Math.max(0, evt.total - evt.loaded);
       const etaSec = speedBps > 0 ? Math.ceil(remainBytes / speedBps) : 0;
-      const pct = Math.round(ratio * 100);
-      metaEl.textContent = `${pct}% · ${formatBytes(speedBps)}/s${etaSec > 1 ? ` · 剩 ${etaSec}s` : ''}`;
+      updateRowVisualProgress(job, evt.loaded, evt.total, speedBps, etaSec);
     };
 
     xhr.onload = () => {
@@ -378,6 +506,7 @@ async function submitLocalMount() {
       renderStats();
       renderFileList();
     }
+    emitSparkBurst(el.btnConfirmMount, '#10b981');
     showToast(`已零拷贝挂载 ${res.mountedCount} 个文件${res.skippedCount > 0 ? `（跳过 ${res.skippedCount} 个已挂载）` : ''}`);
   } catch (err) {
     showToast(err.message, true);
@@ -386,7 +515,24 @@ async function submitLocalMount() {
   }
 }
 
+export function enqueueSingleFile(file) {
+  if (file) {
+    enqueueFilesForUpload([{ file, relativePath: '' }]);
+  }
+}
+
 export function bindUploadEvents() {
+  el.dynamicIsland?.addEventListener('click', () => {
+    if (appState.activeTab !== 'files') switchTab('files');
+    el.uploadDropCard?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  // Hovering drop zone gently wakes up dashed perimeter motion; dragenter boosts speed 5x
+  el.dropZone.addEventListener('pointerenter', () => startDropDashAnimation(18));
+  el.dropZone.addEventListener('pointerleave', () => {
+    if (!el.dropZone.classList.contains('is-dragover')) startDropDashAnimation(0);
+  });
+
   el.btnPickFiles.addEventListener('click', (e) => {
     e.stopPropagation();
     el.fileInput.click();
@@ -398,6 +544,10 @@ export function bindUploadEvents() {
   el.dropZone.addEventListener('click', (e) => {
     if (e.target.closest('button')) return;
     el.fileInput.click();
+  });
+
+  el.btnPasteAnnotate?.addEventListener('click', () => {
+    readClipboardImageAndAnnotate(enqueueSingleFile);
   });
 
   el.btnToggleMountBar.addEventListener('click', () => {
@@ -436,6 +586,8 @@ export function bindUploadEvents() {
     e.preventDefault();
     dragDepth++;
     el.globalDragVeil.classList.remove('hidden');
+    el.dropZone.classList.add('is-dragover');
+    startDropDashAnimation(75); // DawnUI 05·20 velocity boost
   });
 
   window.addEventListener('dragover', (e) => {
@@ -449,6 +601,8 @@ export function bindUploadEvents() {
     if (dragDepth === 0 || e.relatedTarget === null) {
       dragDepth = 0;
       el.globalDragVeil.classList.add('hidden');
+      el.dropZone.classList.remove('is-dragover');
+      startDropDashAnimation(0);
     }
   });
 
@@ -456,19 +610,30 @@ export function bindUploadEvents() {
     dragDepth = 0;
     el.globalDragVeil.classList.add('hidden');
     el.dropZone.classList.remove('is-dragover');
+    startDropDashAnimation(0);
     if (el.uploadDropCard.classList.contains('hidden')) return;
     if (!e.dataTransfer?.types?.includes('Files')) return;
     e.preventDefault();
+    pulseDropZoneSettled();
     const extracted = await extractDataTransferFiles(e.dataTransfer);
     enqueueFilesForUpload(extracted);
   });
 
+  // Ctrl + V：若是单张剪贴板图片/截图，自动弹出 PicRope 圈点打码画板；若是普通多文件则直接入队上传
   document.addEventListener('paste', (e) => {
     if (el.uploadDropCard.classList.contains('hidden')) return;
+    if (!el.annotatorBackdrop.classList.contains('hidden')) return;
     if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+
     const files = Array.from(e.clipboardData?.files || []);
-    if (files.length > 0) {
-      enqueueFilesForUpload(files.map((file) => ({ file, relativePath: '' })));
+    if (files.length === 0) return;
+
+    if (files.length === 1 && /^image\/(png|jpeg|webp|bmp)$/i.test(files[0].type)) {
+      e.preventDefault();
+      openScreenshotAnnotator(files[0], enqueueSingleFile);
+      return;
     }
+
+    enqueueFilesForUpload(files.map((file) => ({ file, relativePath: '' })));
   });
 }

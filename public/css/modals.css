@@ -1,14 +1,14 @@
 /* =========================================================
-   有来源二维码聚焦弹窗与多媒体/代码画廊预览弹窗
+   有来源二维码聚焦弹窗、多媒体画廊、Ctrl+K 全局命令面板与 PicRope 截图画板
    ========================================================= */
 
 .modal-backdrop {
   position: fixed;
   inset: 0;
   z-index: 950;
-  background: rgba(15, 23, 42, 0.5);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
   display: grid;
   place-items: center;
   padding: 20px;
@@ -25,15 +25,15 @@
   width: 100%;
   max-width: 400px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   padding: 24px;
-  box-shadow: var(--shadow-modal);
-  animation: modalIn 300ms var(--ease-spring);
+  box-shadow: var(--glass-rim), var(--shadow-modal);
+  animation: modalIn 280ms var(--ease-spring);
 }
 
 .modal-backdrop.is-closing .modal-panel {
-  animation: modalOut 200ms var(--ease-in) forwards;
+  animation: modalOut 190ms var(--ease-in) forwards;
 }
 
 .modal-panel-wide {
@@ -80,6 +80,8 @@
 }
 
 .qr-svg-box {
+  position: relative;
+  overflow: hidden;
   width: 240px;
   height: 240px;
   margin: 0 auto 18px;
@@ -165,4 +167,277 @@
   user-select: none;
   text-align: right;
   border-right: 1px solid #1e293b;
+}
+
+/* -------- BeUI Command Palette (Ctrl + K 全局瞬时命令与检索面板) -------- */
+.cmd-backdrop {
+  align-items: start;
+  padding-top: min(13vh, 110px);
+}
+
+.cmd-panel {
+  max-width: 580px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+}
+
+.cmd-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cmd-search-bar svg {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.cmd-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-family: inherit;
+  outline: none;
+}
+
+.cmd-list-wrap {
+  position: relative;
+  max-height: 360px;
+  min-height: 160px;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.cmd-list {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cmd-active-bg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  pointer-events: none;
+  transition:
+    transform 160ms var(--ease-snappy),
+    height 160ms var(--ease-snappy),
+    opacity 140ms var(--ease-out);
+}
+
+.cmd-group-label {
+  padding: 8px 12px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.03em;
+}
+
+.cmd-item {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.cmd-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cmd-item-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.cmd-item.is-active .cmd-item-badge {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.cmd-item-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmd-item-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.cmd-empty {
+  padding: 36px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13.5px;
+}
+
+.cmd-foot {
+  padding: 9px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.cmd-foot-keys {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* -------- PicRope 灵感：截图圈点与敏感信息马赛克标注快传画板 -------- */
+.annotator-panel {
+  max-width: 920px;
+  padding: 18px 20px;
+}
+
+.annotator-toolbar {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.annotator-tools-left,
+.annotator-tools-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.anno-tool-btn {
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 650;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+.anno-tool-btn:hover {
+  background: var(--border);
+}
+
+.anno-tool-btn.is-active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.anno-color-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  cursor: pointer;
+  transition: transform 150ms var(--ease-spring);
+}
+
+.anno-color-dot.is-active {
+  transform: scale(1.22);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.annotator-stage {
+  margin-top: 12px;
+  max-height: 62vh;
+  overflow: auto;
+  border-radius: 14px;
+  background: #0b0f17;
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  padding: 10px;
+}
+
+.annotator-canvas {
+  max-width: 100%;
+  max-height: 58vh;
+  border-radius: 8px;
+  cursor: crosshair;
+  touch-action: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.annotator-foot {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.annotator-name-input {
+  height: 36px;
+  width: 240px;
+  max-width: 100%;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+.annotator-name-input:focus {
+  border-color: var(--accent);
 }

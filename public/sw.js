@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lan-file-share-shell-v1.2';
+const CACHE_NAME = 'lan-file-share-shell-v1.3';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -16,12 +16,15 @@ const SHELL_ASSETS = [
   '/js/api.js',
   '/js/sse.js',
   '/js/ui/theme.js',
+  '/js/ui/effects.js',
   '/js/ui/toast.js',
   '/js/ui/tabs.js',
   '/js/ui/modals.js',
+  '/js/ui/commandPalette.js',
   '/js/ui/host.js',
   '/js/features/files.js',
   '/js/features/upload.js',
+  '/js/features/annotator.js',
   '/js/features/clips.js'
 ];
 
@@ -49,7 +52,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for shell files so LAN updates appear immediately, falling back to cache offline
   event.respondWith(
     fetch(request)
       .then((response) => {

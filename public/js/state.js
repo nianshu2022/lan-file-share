@@ -23,7 +23,7 @@ export const appState = {
   filterKeyword: '',
   sortBy: 'newest',
   viewMode: localStorage.getItem('lfs_view_mode') || 'list', // 'list' | 'grid' | 'tree'
-  currentFolder: '', // relative directory prefix when viewMode === 'tree', e.g. 'project/docs'
+  currentFolder: '',
   selectedIds: new Set(),
   lastClickedId: null,
   previewCurrentId: null,
@@ -31,6 +31,7 @@ export const appState = {
 };
 
 export const el = {
+  sparkCanvas: document.getElementById('sparkCanvas'),
   appStage: document.getElementById('appStage'),
   globalDragVeil: document.getElementById('globalDragVeil'),
   wechatBanner: document.getElementById('wechatBanner'),
@@ -38,8 +39,13 @@ export const el = {
   offlineText: document.getElementById('offlineText'),
   toastHost: document.getElementById('toastHost'),
 
+  dynamicIsland: document.getElementById('dynamicIsland'),
+  islandRingFill: document.getElementById('islandRingFill'),
+  islandText: document.getElementById('islandText'),
+
   roleBadge: document.getElementById('roleBadge'),
   hostSubtitle: document.getElementById('hostSubtitle'),
+  btnOpenCmdPalette: document.getElementById('btnOpenCmdPalette'),
   btnPresence: document.getElementById('btnPresence'),
   onlineCountNum: document.getElementById('onlineCountNum'),
   presencePopover: document.getElementById('presencePopover'),
@@ -63,6 +69,7 @@ export const el = {
   statClipCount: document.getElementById('statClipCount'),
   statClipTile: document.getElementById('statClipTile'),
   statDiskTile: document.getElementById('statDiskTile'),
+  diskSloshCanvas: document.getElementById('diskSloshCanvas'),
   statDiskFree: document.getElementById('statDiskFree'),
   statDiskTotal: document.getElementById('statDiskTotal'),
 
@@ -99,10 +106,12 @@ export const el = {
   fileInput: document.getElementById('fileInput'),
   folderInput: document.getElementById('folderInput'),
   dropZone: document.getElementById('dropZone'),
+  dropSvgRect: document.getElementById('dropSvgRect'),
   btnPickFiles: document.getElementById('btnPickFiles'),
   btnPickFolder: document.getElementById('btnPickFolder'),
   selectMaxDl: document.getElementById('selectMaxDl'),
   selectExpireMin: document.getElementById('selectExpireMin'),
+  btnPasteAnnotate: document.getElementById('btnPasteAnnotate'),
   btnToggleMountBar: document.getElementById('btnToggleMountBar'),
   mountLocalCollapse: document.getElementById('mountLocalCollapse'),
   mountPathInput: document.getElementById('mountPathInput'),
@@ -110,7 +119,9 @@ export const el = {
   uploadQueue: document.getElementById('uploadQueue'),
 
   categoryChips: document.getElementById('categoryChips'),
+  chipIndicator: document.getElementById('chipIndicator'),
   searchInput: document.getElementById('searchInput'),
+  searchKbdHint: document.getElementById('searchKbdHint'),
   btnClearSearch: document.getElementById('btnClearSearch'),
   sortSelect: document.getElementById('sortSelect'),
   btnViewList: document.getElementById('btnViewList'),
@@ -161,7 +172,25 @@ export const el = {
   btnNextPreview: document.getElementById('btnNextPreview'),
   previewDownloadBtn: document.getElementById('previewDownloadBtn'),
   btnClosePreviewModal: document.getElementById('btnClosePreviewModal'),
-  previewBody: document.getElementById('previewBody')
+  previewBody: document.getElementById('previewBody'),
+
+  cmdModalBackdrop: document.getElementById('cmdModalBackdrop'),
+  cmdModalPanel: document.getElementById('cmdModalPanel'),
+  cmdInput: document.getElementById('cmdInput'),
+  cmdActiveBg: document.getElementById('cmdActiveBg'),
+  cmdList: document.getElementById('cmdList'),
+  cmdEmpty: document.getElementById('cmdEmpty'),
+
+  annotatorBackdrop: document.getElementById('annotatorBackdrop'),
+  annotatorPanel: document.getElementById('annotatorPanel'),
+  btnCloseAnnotator: document.getElementById('btnCloseAnnotator'),
+  annotatorToolGroup: document.getElementById('annotatorToolGroup'),
+  btnAnnoUndo: document.getElementById('btnAnnoUndo'),
+  btnAnnoReset: document.getElementById('btnAnnoReset'),
+  annotatorCanvas: document.getElementById('annotatorCanvas'),
+  annotatorFilename: document.getElementById('annotatorFilename'),
+  btnAnnoSendRaw: document.getElementById('btnAnnoSendRaw'),
+  btnAnnoSendFinal: document.getElementById('btnAnnoSendFinal')
 };
 
 export function getBaseOriginForShare() {

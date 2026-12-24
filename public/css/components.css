@@ -1,8 +1,8 @@
 /* =========================================================
-   通用按钮、左栏房主控制面板、果冻开关、分段标签与 OTP 门禁
+   通用按钮、长按蓄力防误删、激光扫掠二维码、差速水滴透镜标签与 OTP
    ========================================================= */
 
-/* -------- 按钮通用交互（含桌面悬停与触屏按压） -------- */
+/* -------- 按钮通用交互 -------- */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -33,7 +33,7 @@
 }
 
 .btn:active {
-  transform: scale(0.965);
+  transform: scale(0.968);
   transition-duration: 60ms;
 }
 
@@ -46,7 +46,9 @@
 .btn-primary {
   background: var(--accent);
   color: #ffffff;
-  box-shadow: 0 4px 12px -2px rgba(37, 99, 235, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 4px 12px -2px rgba(var(--accent-rgb), 0.36);
 }
 
 @media (hover: hover) {
@@ -83,13 +85,42 @@
 .btn-danger-ghost {
   background: transparent;
   color: var(--danger);
-  border-color: rgba(220, 38, 38, 0.26);
+  border-color: rgba(220, 38, 38, 0.28);
 }
 
 @media (hover: hover) {
   .btn-danger-ghost:hover {
     background: var(--danger-soft);
   }
+}
+
+/* Arc UI Hold to Confirm：长按蓄力填充防误删按钮 */
+.btn-hold-confirm {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: none;
+}
+
+.btn-hold-confirm .hold-fill {
+  position: absolute;
+  inset: -1px;
+  background: var(--danger);
+  transform-origin: left center;
+  transform: scaleX(0);
+  z-index: -1;
+  pointer-events: none;
+}
+
+.btn-hold-confirm.is-holding {
+  color: #ffffff;
+  border-color: var(--danger);
+  transform: scale(0.975);
+}
+
+.btn-hold-confirm .hold-label {
+  position: relative;
+  z-index: 1;
 }
 
 .icon {
@@ -136,7 +167,7 @@
   height: 17px;
 }
 
-/* 复制 -> 已复制 按钮内平滑翻转反馈 */
+/* DawnUI 02·26 Copy Done：双层槽滚轮切换反馈 */
 .btn-copy {
   position: relative;
   overflow: hidden;
@@ -146,14 +177,14 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: transform 220ms var(--ease-spring), opacity 180ms var(--ease-out);
+  transition: transform 280ms var(--ease-spring), opacity 180ms var(--ease-out);
 }
 
 .btn-copy .copy-done {
   position: absolute;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, 65%) scale(0.85);
+  transform: translate(-50%, 80%) scale(0.86);
   opacity: 0;
   white-space: nowrap;
 }
@@ -162,11 +193,11 @@
   background: var(--success);
   border-color: var(--success);
   color: #ffffff;
-  box-shadow: 0 4px 12px -2px rgba(16, 185, 129, 0.35);
+  box-shadow: 0 4px 12px -2px rgba(16, 185, 129, 0.36);
 }
 
 .btn-copy.is-copied .copy-idle {
-  transform: translateY(-85%) scale(0.9);
+  transform: translateY(-95%) scale(0.9);
   opacity: 0;
 }
 
@@ -175,7 +206,26 @@
   opacity: 1;
 }
 
-/* -------- 左栏：同屏内嵌二维码 + 网卡选择 -------- */
+/* 快捷键小徽章 <kbd> */
+.kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1;
+  box-shadow: 0 1px 0 var(--border);
+  user-select: none;
+}
+
+/* -------- 左栏：同屏内嵌二维码（带 BeUI 激光扫掠显影） -------- */
 .inline-qr-banner {
   display: flex;
   align-items: center;
@@ -189,9 +239,10 @@
 
 .inline-qr-thumb {
   position: relative;
-  width: 98px;
-  height: 98px;
-  padding: 7px;
+  overflow: hidden;
+  width: 88px;
+  height: 88px;
+  padding: 6px;
   border-radius: 12px;
   border: 1px solid var(--border);
   background: #ffffff;
@@ -200,6 +251,19 @@
   display: grid;
   place-items: center;
   transition: transform 200ms var(--ease-spring), box-shadow 200ms var(--ease-out);
+}
+
+.qr-scan-beam::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 26%;
+  background: linear-gradient(180deg, transparent, rgba(37, 99, 235, 0.24), rgba(37, 99, 235, 0.55));
+  border-bottom: 1.5px solid #2563eb;
+  pointer-events: none;
+  animation: qrScanSweep 620ms var(--ease-snappy) 1 forwards;
 }
 
 @media (hover: hover) {
@@ -229,7 +293,7 @@
   bottom: 4px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(15, 23, 42, 0.78);
+  background: rgba(15, 23, 42, 0.8);
   color: #ffffff;
   font-size: 10px;
   font-weight: 600;
@@ -266,16 +330,19 @@
 
 .select-input {
   width: 100%;
-  height: 38px;
-  padding: 0 10px;
+  height: 36px;
+  padding: 0 26px 0 9px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: 12px;
   font-family: inherit;
   font-weight: 550;
   outline: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: border-color 180ms var(--ease-out);
 }
 
@@ -399,7 +466,7 @@
   color: var(--text-muted);
 }
 
-/* 果冻开关 Jelly Switch */
+/* Glisse + DawnUI 液态透镜果冻开关 */
 .jelly-switch {
   position: relative;
   width: 46px;
@@ -423,13 +490,19 @@
   height: 20px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 2px 5px rgba(0, 0, 0, 0.24);
   transform: translateX(0);
   transition: transform 260ms var(--ease-spring);
 }
 
 .jelly-switch:active .switch-thumb {
-  transform: scaleX(1.14);
+  transform: scale(1.16, 0.92);
+}
+
+.jelly-switch[aria-checked="true"]:active .switch-thumb {
+  transform: translateX(20px) scale(1.16, 0.92);
 }
 
 .jelly-switch[aria-checked="true"] .switch-thumb {
@@ -442,7 +515,7 @@
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows 280ms var(--ease-out),
+    grid-template-rows 280ms var(--ease-snappy),
     opacity 220ms var(--ease-out);
 }
 
@@ -544,7 +617,7 @@
   color: var(--text-primary);
 }
 
-/* -------- 右栏：毛毛虫滑动分段标签 (Segmented Tabs) -------- */
+/* -------- 右栏：液态差速水滴透镜标签栏 (DawnUI stretch + Glisse Liquid Lens) -------- */
 .content-column {
   display: flex;
   flex-direction: column;
@@ -565,24 +638,37 @@
   display: inline-flex;
   align-items: center;
   padding: 4px;
-  border-radius: 14px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-card);
+  border-radius: 15px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px) saturate(155%);
+  -webkit-backdrop-filter: blur(16px) saturate(155%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-rim), var(--shadow-card);
+  user-select: none;
+  touch-action: pan-y;
 }
 
+/* 通过 left / right 双边缘不同缓动实现水滴前进拉伸感，同时支持跟手拖动 */
 .tab-indicator {
   position: absolute;
   top: 4px;
   bottom: 4px;
-  left: 0;
-  width: 100px;
-  border-radius: 10px;
+  left: 4px;
+  right: calc(100% - 110px);
+  border-radius: 11px;
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
-  transform-origin: left center;
-  transition: transform 300ms var(--ease-spring), width 300ms var(--ease-spring);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 2px 8px -2px rgba(var(--accent-rgb), 0.16);
   pointer-events: none;
+}
+
+.segmented-tabs.is-dragging-lens .tab-indicator {
+  transition: none !important;
+  transform: scale(1.035, 0.96);
+  background: rgba(var(--accent-rgb), 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    0 6px 18px -4px rgba(var(--accent-rgb), 0.3);
 }
 
 .seg-tab {
@@ -600,12 +686,17 @@
   align-items: center;
   gap: 7px;
   cursor: pointer;
-  border-radius: 10px;
+  border-radius: 11px;
   transition: color 180ms var(--ease-out);
 }
 
 .seg-tab.is-active {
   color: var(--accent);
+  cursor: grab;
+}
+
+.segmented-tabs.is-dragging-lens .seg-tab.is-active {
+  cursor: grabbing;
 }
 
 .tab-badge {
@@ -614,6 +705,7 @@
   border-radius: 999px;
   background: var(--surface-subtle);
   color: var(--text-muted);
+  transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
 }
 
 .seg-tab.is-active .tab-badge {
@@ -628,14 +720,14 @@
 }
 
 .tab-panel.slide-from-right {
-  animation: panelFromRight 260ms var(--ease-out);
+  animation: panelFromRight 260ms var(--ease-snappy);
 }
 
 .tab-panel.slide-from-left {
-  animation: panelFromLeft 260ms var(--ease-out);
+  animation: panelFromLeft 260ms var(--ease-snappy);
 }
 
-/* -------- OTP 提取码卡片 -------- */
+/* -------- React Bits Code Slots：提取码门禁卡片 -------- */
 .pin-card {
   max-width: 420px;
   margin: 36px auto;
@@ -672,7 +764,8 @@
 }
 
 .otp-group {
-  display: flex;
+  position: relative;
+  display: inline-flex;
   justify-content: center;
   gap: 12px;
 }
@@ -685,20 +778,26 @@
   width: 54px;
   height: 60px;
   border-radius: 14px;
-  border: 2px solid var(--border);
+  border: 1.5px solid var(--border-strong);
   background: var(--surface-subtle);
   color: var(--text-primary);
   text-align: center;
   font-size: 24px;
-  font-weight: 700;
+  font-weight: 750;
   outline: none;
-  transition: border-color 160ms var(--ease-out), transform 160ms var(--ease-out), background-color 160ms var(--ease-out);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition:
+    border-color 180ms var(--ease-out),
+    transform 200ms var(--ease-spring),
+    background-color 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
 }
 
 .otp-input:focus {
   border-color: var(--accent);
   background: var(--surface);
-  transform: translateY(-2px);
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 0 0 4px var(--accent-soft);
 }
 
 .pin-error {
