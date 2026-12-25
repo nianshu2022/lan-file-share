@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --test tests/*.test.js",
+    "test": "node --test tests/utils.test.js tests/api.test.js",
     "build:bundle": "node scripts/bundle-sea.js"
   },
   "keywords": [

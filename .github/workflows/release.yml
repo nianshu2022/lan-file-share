@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   build-sea:
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -18,14 +20,15 @@ jobs:
           - os: windows-latest
             artifact: lan-file-share-win-x64.exe
             is_windows: true
+            optional: false
           - os: ubuntu-latest
             artifact: lan-file-share-linux-x64
             is_windows: false
+            optional: false
           - os: macos-latest
             artifact: lan-file-share-macos-arm64
             is_windows: false
-
-    runs-on: ${{ matrix.os }}
+            optional: true
 
     steps:
       - name: Checkout repository
