@@ -364,10 +364,12 @@
   flex: 1;
   min-width: 0;
   font-family: "JetBrains Mono", Consolas, Monaco, monospace;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 650;
   color: var(--text-primary);
-  word-break: break-all;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mdns-domain-row {

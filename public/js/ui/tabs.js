@@ -1,6 +1,7 @@
 import { appState, el } from '../state.js';
 import { formatBytes, rollNumber } from '../utils.js';
 import { updateDiskSloshLevel } from './effects.js';
+import { t } from './i18n.js';
 
 let onLeavingFilesHandler = null;
 let prevTabLeft = null;
@@ -76,7 +77,7 @@ export function renderStats() {
   const totalClips = appState.clips.length;
 
   rollNumber(el.statFileCount, totalFiles);
-  el.statTotalBytes.textContent = `共 ${formatBytes(totalBytes)}`;
+  el.statTotalBytes.textContent = t('stats.totalBytes', { size: formatBytes(totalBytes) });
   rollNumber(el.statDownloadCount, totalDownloads);
   rollNumber(el.statClipCount, totalClips);
 
@@ -85,8 +86,8 @@ export function renderStats() {
     el.statDiskTotal.textContent = `/ ${formatBytes(appState.disk.totalBytes)}`;
     updateDiskSloshLevel(appState.disk.usedRatio ?? 0.25, 0.45);
   } else {
-    el.statDiskFree.textContent = '充足';
-    el.statDiskTotal.textContent = '流式直传';
+    el.statDiskFree.textContent = t('stats.diskAmple');
+    el.statDiskTotal.textContent = t('stats.diskStream');
     updateDiskSloshLevel(0.24, 0.35);
   }
 

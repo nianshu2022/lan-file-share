@@ -5,6 +5,7 @@ import { showToast, showUndoToast, copyTextWithFeedback } from '../ui/toast.js';
 import { bindHoldToConfirm } from '../ui/effects.js';
 import { renderStats, captureCardPositions, playFlipAnimation, setOnLeavingFiles } from '../ui/tabs.js';
 import { openQrModal, openPreviewModal } from '../ui/modals.js';
+import { t, getLang } from '../ui/i18n.js';
 
 // BeUI SharedLayoutBg：分类胶囊流式背景滑块
 export function syncChipIndicator() {
@@ -32,10 +33,10 @@ function getFileBadgeInfo(file) {
 function formatPolicyBadges(file, { hideFolderTag = false } = {}) {
   const tags = [];
   if (file.pinned) {
-    tags.push('<span class="pin-tag">置顶</span>');
+    tags.push(`<span class="pin-tag">${escapeHtml(t('files.badgePinned'))}</span>`);
   }
   if (file.isMounted) {
-    tags.push('<span class="mount-tag" title="零拷贝直连本机磁盘文件，不占用双倍空间">挂载</span>');
+    tags.push(`<span class="mount-tag" title="${escapeHtml(t('files.badgeMountedTitle'))}">${escapeHtml(t('files.badgeMounted'))}</span>`);
   }
   if (!hideFolderTag && file.relativePath && file.relativePath.includes('/')) {
     const dirPart = file.relativePath.slice(0, file.relativePath.lastIndexOf('/') + 1);
@@ -43,10 +44,10 @@ function formatPolicyBadges(file, { hideFolderTag = false } = {}) {
   }
   if (file.maxDownloads > 0) {
     const remain = Math.max(0, file.maxDownloads - (file.downloads || 0));
-    tags.push(`<span class="burn-tag">限下 · 剩 ${remain} 次</span>`);
+    tags.push(`<span class="burn-tag">${escapeHtml(t('files.badgeLimit', { n: remain }))}</span>`);
   } else if (file.expiresAt) {
     const mins = Math.max(1, Math.ceil((file.expiresAt - Date.now()) / 60000));
-    tags.push(`<span class="burn-tag">${mins} 分钟后清理</span>`);
+    tags.push(`<span class="burn-tag">${escapeHtml(t('files.badgeExpire', { n: mins }))}</span>`);
   }
   return tags.join('');
 }
@@ -168,7 +169,7 @@ function startInlineNoteEdit(file, cardEl) {
   const row = cardEl.querySelector('.file-note-row');
   if (!row) return;
   const oldVal = file.note || '';
-  row.innerHTML = `<input type="text" class="inline-note-input" maxlength="120" placeholder="输入简短备注，回车保存…" value="${escapeHtml(oldVal)}" />`;
+  row.innerHTML = `<input type="text" class="inline-note-input" maxlength="120" placeholder="${escapeHtml(t('files.notePlaceholder'))}" value="${escapeHtml(oldVal)}" />`;
   const inp = row.querySelector('input');
   inp.focus();
   inp.select();
@@ -204,7 +205,7 @@ async function togglePinFile(file) {
       renderFileList({ flip: true });
     }
   } catch (_) {
-    showToast('置顶操作失败', true);
+    showToast(t('files.pinFailed'), true);
   }
 }
 
@@ -228,17 +229,17 @@ export async function trashFilesWithUndo(ids) {
       playFlipAnimation(prevRects);
     }, 160);
 
-    showUndoToast(`已移除 ${data.count} 个文件`, 5800, async () => {
+    showUndoToast(t('files.trashed', { n: data.count }), 5800, async () => {
       try {
         const { ok, data: rData } = await restoreFilesApi(data.trashToken);
         if (ok && Array.isArray(rData.files)) {
           appState.files = rData.files;
           renderStats();
           renderFileList({ flip: true });
-          showToast('已恢复移除的文件');
+          showToast(t('files.restored'));
         }
       } catch (_) {
-        showToast('撤销失败，文件已过期', true);
+        showToast(t('files.restoreFailed'), true);
       }
     });
   } catch (err) {
@@ -287,7 +288,7 @@ function buildFolderTreeLevel(visibleFiles, currentFolder) {
     }
   }
 
-  const folders = Array.from(folderMap.values()).sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  const folders = Array.from(folderMap.values()).sort((a, b) => a.name.localeCompare(b.name, getLang() === 'en' ? 'en' : 'zh-CN'));
   return { folders, directFiles };
 }
 
@@ -305,7 +306,7 @@ function renderFolderBreadcrumbs() {
   const rootBtn = document.createElement('button');
   rootBtn.type = 'button';
   rootBtn.className = `crumb-btn${parts.length === 0 ? ' is-current' : ''}`;
-  rootBtn.textContent = '全部根目录';
+  rootBtn.textContent = t('files.crumbRoot');
   rootBtn.addEventListener('click', () => {
     if (appState.currentFolder !== '') {
       appState.currentFolder = '';
@@ -370,15 +371,15 @@ function createFolderCardElement(folder, effectiveHostView) {
           <p class="file-name" title="${escapeHtml(folder.folderPath)}">${escapeHtml(folder.name)}</p>
         </div>
         <div class="file-meta-row tabular">
-          <span>含 ${folder.fileCount} 个文件</span>
-          <span>共 ${formatBytes(folder.totalSize)}</span>
+          <span>${escapeHtml(t('files.folderFiles', { n: folder.fileCount }))}</span>
+          <span>${escapeHtml(t('stats.totalBytes', { size: formatBytes(folder.totalSize) }))}</span>
           <span>${formatTime(folder.latestAt)}</span>
         </div>
       </div>
     </div>
     <div class="file-actions">
-      <button type="button" class="btn btn-ghost btn-sm" data-action="enter-folder">打开</button>
-      <button type="button" class="icon-btn icon-btn-sm" data-action="folder-qr" title="扫码直接打包下载此文件夹" aria-label="文件夹二维码">
+      <button type="button" class="btn btn-ghost btn-sm" data-action="enter-folder">${escapeHtml(t('files.folderOpen'))}</button>
+      <button type="button" class="icon-btn icon-btn-sm" data-action="folder-qr" title="${escapeHtml(t('files.folderQrTitle'))}" aria-label="Folder QR">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="3" width="7" height="7" rx="1"/>
           <rect x="14" y="3" width="7" height="7" rx="1"/>
@@ -392,10 +393,10 @@ function createFolderCardElement(folder, effectiveHostView) {
           <polyline points="7 10 12 15 17 10"/>
           <line x1="12" y1="15" x2="12" y2="3"/>
         </svg>
-        <span>整夹下载</span>
+        <span>${escapeHtml(t('files.folderZipBtn'))}</span>
       </a>
       ${effectiveHostView ? `
-        <button type="button" class="icon-btn icon-btn-sm" data-action="delete-folder" title="移除整个文件夹（可撤销）" aria-label="移除文件夹">
+        <button type="button" class="icon-btn icon-btn-sm" data-action="delete-folder" title="${escapeHtml(t('files.folderDeleteTitle'))}" aria-label="Remove folder">
           <svg viewBox="0 0 24 24" fill="none" stroke="var(--danger)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="3 6 5 6 21 6"/>
             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
@@ -414,7 +415,7 @@ function createFolderCardElement(folder, effectiveHostView) {
       appState.currentFolder = folder.folderPath;
       renderFileList();
     } else if (action === 'folder-qr') {
-      openQrModal(`扫码打包下载文件夹：${folder.name}`, shareZipUrl, actionNode);
+      openQrModal(t('files.folderQrModal', { name: folder.name }), shareZipUrl, actionNode);
     } else if (action === 'delete-folder') {
       trashFilesWithUndo(folder.fileIds);
     }
@@ -440,15 +441,15 @@ function createFileCardElement(file, effectiveHostView, visibleList, { hideFolde
   const noteHtml = file.note
     ? `<div class="file-note-row">
          <span class="file-note-text" title="${escapeHtml(file.note)}">${escapeHtml(file.note)}</span>
-         ${effectiveHostView ? '<button type="button" class="btn-edit-note" data-action="edit-note">编辑</button>' : ''}
+         ${effectiveHostView ? `<button type="button" class="btn-edit-note" data-action="edit-note">${escapeHtml(t('files.noteEdit'))}</button>` : ''}
        </div>`
     : effectiveHostView
-      ? `<div class="file-note-row"><button type="button" class="btn-edit-note" data-action="edit-note">+ 添加备注说明</button></div>`
+      ? `<div class="file-note-row"><button type="button" class="btn-edit-note" data-action="edit-note">${escapeHtml(t('files.noteAdd'))}</button></div>`
       : '';
 
   li.innerHTML = `
     <div class="file-main">
-      <span class="select-check" role="checkbox" tabindex="0" aria-checked="${isSelected}" data-action="toggle-select" title="点击或按住上下滑动连刷勾选"></span>
+      <span class="select-check" role="checkbox" tabindex="0" aria-checked="${isSelected}" data-action="toggle-select" title="${escapeHtml(t('files.checkTitle'))}"></span>
       <div class="file-thumb-box ${badge.cls}" data-action="${file.previewable ? 'preview' : ''}">
         ${thumbInner}
       </div>
@@ -460,21 +461,25 @@ function createFileCardElement(file, effectiveHostView, visibleList, { hideFolde
         <div class="file-meta-row tabular">
           <span>${formatBytes(file.size)}</span>
           <span>${formatTime(file.uploadedAt)}</span>
-          <span>${escapeHtml(file.uploader || '本机分享')}</span>
-          <span class="dl-badge" data-role="dl-count">${file.downloads > 0 ? `已下载 ${file.downloads} 次` : '待下载'}</span>
+          <span>${escapeHtml(
+            file.uploader === '本机挂载 (零拷贝)'
+              ? t('files.mountedUploader')
+              : (!file.uploader || file.uploader === '本机分享' ? t('files.defaultUploader') : file.uploader)
+          )}</span>
+          <span class="dl-badge" data-role="dl-count">${file.downloads > 0 ? escapeHtml(t('files.dlCount', { n: file.downloads })) : escapeHtml(t('files.dlPending'))}</span>
         </div>
         ${noteHtml}
       </div>
     </div>
     <div class="file-actions">
       ${file.previewable ? `
-        <button type="button" class="btn btn-ghost btn-sm" data-action="preview" title="在线预览">预览</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="preview" title="${escapeHtml(t('files.preview'))}">${escapeHtml(t('files.preview'))}</button>
       ` : ''}
-      <button type="button" class="btn btn-tonal btn-sm btn-copy" data-action="copy-link" title="复制单文件直接下载短链">
-        <span class="copy-state copy-idle">直链</span>
-        <span class="copy-state copy-done" aria-hidden="true">✓ 已复制</span>
+      <button type="button" class="btn btn-tonal btn-sm btn-copy" data-action="copy-link" title="${escapeHtml(t('files.directLinkTitle'))}">
+        <span class="copy-state copy-idle">${escapeHtml(t('files.directLink'))}</span>
+        <span class="copy-state copy-done" aria-hidden="true">${escapeHtml(t('host.copiedCheck'))}</span>
       </button>
-      <button type="button" class="icon-btn icon-btn-sm" data-action="qr" title="扫码直接下载此文件" aria-label="文件二维码">
+      <button type="button" class="icon-btn icon-btn-sm" data-action="qr" title="${escapeHtml(t('files.qrTitle'))}" aria-label="File QR">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="3" width="7" height="7" rx="1"/>
           <rect x="14" y="3" width="7" height="7" rx="1"/>
@@ -483,7 +488,7 @@ function createFileCardElement(file, effectiveHostView, visibleList, { hideFolde
         </svg>
       </button>
       ${effectiveHostView ? `
-        <button type="button" class="icon-btn icon-btn-sm" data-action="pin" title="${file.pinned ? '取消置顶' : '置顶此文件'}" aria-label="置顶">
+        <button type="button" class="icon-btn icon-btn-sm" data-action="pin" title="${escapeHtml(file.pinned ? t('files.unpin') : t('files.pin'))}" aria-label="Pin">
           <svg viewBox="0 0 24 24" fill="${file.pinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="12" y1="17" x2="12" y2="22"/>
             <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/>
@@ -496,10 +501,10 @@ function createFileCardElement(file, effectiveHostView, visibleList, { hideFolde
           <polyline points="7 10 12 15 17 10"/>
           <line x1="12" y1="15" x2="12" y2="3"/>
         </svg>
-        <span>下载</span>
+        <span>${escapeHtml(t('files.download'))}</span>
       </a>
       ${effectiveHostView ? `
-        <button type="button" class="icon-btn icon-btn-sm" data-action="delete" title="移除共享（可撤销）" aria-label="移除文件">
+        <button type="button" class="icon-btn icon-btn-sm" data-action="delete" title="${escapeHtml(t('files.removeTitle'))}" aria-label="Remove file">
           <svg viewBox="0 0 24 24" fill="none" stroke="var(--danger)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="3 6 5 6 21 6"/>
             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
@@ -528,7 +533,7 @@ function createFileCardElement(file, effectiveHostView, visibleList, { hideFolde
     } else if (action === 'copy-link') {
       copyTextWithFeedback(buildDirectDownloadUrl(file), target);
     } else if (action === 'qr') {
-      openQrModal(`扫码直接下载：${file.name}`, buildDirectDownloadUrl(file), target);
+      openQrModal(t('files.qrModalFile', { name: file.name }), buildDirectDownloadUrl(file), target);
     } else if (action === 'preview') {
       openPreviewModal(file, target);
     } else if (action === 'pin') {
@@ -570,14 +575,14 @@ export function renderFileList({ stagger = false, flip = false } = {}) {
   if (visible.length === 0) {
     el.emptyState.classList.remove('hidden');
     if (appState.files.length > 0) {
-      el.emptyTitle.textContent = '没有找到符合筛选条件的文件';
-      el.emptyDesc.textContent = '可以切换上方分类标签或清除搜索词查看全部文件';
+      el.emptyTitle.textContent = t('files.emptyTitleFilter');
+      el.emptyDesc.textContent = t('files.emptyDescFilter');
     } else if (effectiveHostView) {
-      el.emptyTitle.textContent = '还没有共享任何文件';
-      el.emptyDesc.textContent = '拖入文件/文件夹、按 Ctrl + V 粘贴截图圈点，或使用零拷贝挂载本机路径';
+      el.emptyTitle.textContent = t('files.emptyTitleHost');
+      el.emptyDesc.textContent = t('files.emptyDescHost');
     } else {
-      el.emptyTitle.textContent = '分享者暂未上传文件';
-      el.emptyDesc.textContent = '当分享者上传新文件后，页面会自动实时弹出，无需手动刷新';
+      el.emptyTitle.textContent = t('files.emptyTitleGuest');
+      el.emptyDesc.textContent = t('files.emptyDescGuest');
     }
     return;
   }
@@ -700,7 +705,7 @@ export function bindFileEvents() {
   // Arc UI Hold to Confirm 长按蓄力清空全部文件
   bindHoldToConfirm(el.btnClearAll, {
     holdMs: 950,
-    onShortTap: () => showToast('按住「长按清空」按钮约 1 秒以确认清空'),
+    onShortTap: () => showToast(t('files.holdClearTip')),
     onConfirm: () => {
       const allIds = appState.files.map((f) => f.id);
       if (allIds.length > 0) trashFilesWithUndo(allIds);

@@ -1,6 +1,7 @@
 import { el } from '../state.js';
 import { escapeHtml, copyTextRaw } from '../utils.js';
 import { emitSparkBurst } from './effects.js';
+import { t } from './i18n.js';
 
 // DawnUI 02·08 Toast Stack + BeUI Animated Toast Stack + React Bits Swipe Toast
 const activeToasts = []; // newest at index 0
@@ -181,7 +182,7 @@ export function showUndoToast(text, durationMs, onUndo) {
   pill.className = 'toast-pill toast-undo';
   pill.innerHTML = `
     <span>${escapeHtml(text)}</span>
-    <button type="button" class="toast-undo-btn">撤销</button>
+    <button type="button" class="toast-undo-btn">${escapeHtml(t('toast.undo'))}</button>
     <div class="toast-countdown-bar"></div>
   `;
 
@@ -205,6 +206,6 @@ export async function copyTextWithFeedback(text, btnEl) {
       btnEl.classList.remove('is-copied');
     }, 1600);
   } else if (!copied) {
-    showToast('浏览器限制自动复制，请手动长按复制', true);
+    showToast(t('toast.copyFail'), true);
   }
 }

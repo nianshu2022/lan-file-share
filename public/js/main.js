@@ -1,6 +1,7 @@
 import { appState, el } from './state.js';
 import { fetchBootstrapInfo } from './api.js';
 import { initTheme, bindThemeEvents } from './ui/theme.js';
+import { applyStaticTranslations, bindLangEvents, t } from './ui/i18n.js';
 import { bindSpotlightDelegation, bindSloshTileEvents } from './ui/effects.js';
 import { showToast } from './ui/toast.js';
 import { syncTabIndicator, renderStats, bindTabEvents } from './ui/tabs.js';
@@ -81,17 +82,31 @@ async function loadBootstrapInfo() {
     }
   } catch (_) {
     el.skeletonList.classList.add('hidden');
-    showToast('无法连接共享服务，请确认后台窗口未关闭', true);
+    showToast(t('app.bootstrapFail'), true);
   }
+}
+
+function handleLangChanged() {
+  renderPresence();
+  renderLayoutState();
+  renderStats();
+  renderFileList();
+  renderClipList();
+  requestAnimationFrame(() => {
+    syncTabIndicator(false);
+    syncChipIndicator();
+  });
 }
 
 function bootstrap() {
   initTheme();
+  applyStaticTranslations();
   if (/MicroMessenger/i.test(navigator.userAgent || '')) {
     el.wechatBanner.classList.remove('hidden');
   }
 
   bindThemeEvents();
+  bindLangEvents({ onLangChange: handleLangChanged });
   bindSpotlightDelegation();
   bindSloshTileEvents();
   bindTabEvents();

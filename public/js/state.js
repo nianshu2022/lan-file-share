@@ -55,6 +55,7 @@ export const el = {
   btnOpenFolder: document.getElementById('btnOpenFolder'),
   btnTogglePreviewView: document.getElementById('btnTogglePreviewView'),
   previewViewLabel: document.getElementById('previewViewLabel'),
+  btnLangToggle: document.getElementById('btnLangToggle'),
   btnThemeToggle: document.getElementById('btnThemeToggle'),
 
   pinGateSection: document.getElementById('pinGateSection'),

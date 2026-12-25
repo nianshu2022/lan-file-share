@@ -6,20 +6,21 @@ import { syncTabIndicator } from './tabs.js';
 import { triggerQrScanBeam } from './modals.js';
 import { renderFileList } from '../features/files.js';
 import { renderClipList } from '../features/clips.js';
+import { t } from './i18n.js';
 
 export function renderPresence() {
   const count = Math.max(1, appState.devices.length);
   rollNumber(el.onlineCountNum, count);
   el.presenceList.innerHTML = '';
   if (appState.devices.length === 0) {
-    el.presenceList.innerHTML = '<li class="presence-item"><span>当前设备</span><span class="presence-ip">已连接</span></li>';
+    el.presenceList.innerHTML = `<li class="presence-item"><span>${escapeHtml(t('header.presenceThisDevice'))}</span><span class="presence-ip">${escapeHtml(t('header.presenceConnected'))}</span></li>`;
     return;
   }
   appState.devices.forEach((dev) => {
     const li = document.createElement('li');
     li.className = 'presence-item';
     li.innerHTML = `
-      <span>${escapeHtml(dev.device)}${dev.isHost ? ' · 本机' : ''}</span>
+      <span>${escapeHtml(dev.device)}${dev.isHost ? escapeHtml(t('header.presenceHostTag')) : ''}</span>
       <span class="presence-ip">${escapeHtml(dev.ip)}</span>
     `;
     el.presenceList.appendChild(li);
@@ -31,7 +32,7 @@ export async function renderHostIpSelector() {
   if (appState.interfaces.length === 0) {
     const opt = document.createElement('option');
     opt.value = '127.0.0.1';
-    opt.textContent = '127.0.0.1 (未检测到局域网连接)';
+    opt.textContent = t('host.noLan');
     el.ipSelector.appendChild(opt);
   } else {
     appState.interfaces.forEach((iface) => {
@@ -74,19 +75,19 @@ export function renderLayoutState() {
 
   if (appState.isHost) {
     el.hostHeaderActions.classList.remove('hidden');
-    el.previewViewLabel.textContent = appState.previewGuestMode ? '返回管理台' : '同事视角';
+    el.previewViewLabel.textContent = appState.previewGuestMode ? t('header.backToHost') : t('header.guestView');
   } else {
     el.hostHeaderActions.classList.add('hidden');
   }
 
   if (effectiveHostView) {
-    el.roleBadge.textContent = '本机管理台';
+    el.roleBadge.textContent = t('app.roleHost');
     el.roleBadge.classList.remove('badge-guest');
-    el.hostSubtitle.textContent = `主机 ${appState.hostname} · 拖入文件或挂载本地路径，连同一 Wi-Fi 的同事即可立刻获取`;
+    el.hostSubtitle.textContent = t('app.subtitleHost', { host: appState.hostname });
   } else {
-    el.roleBadge.textContent = appState.previewGuestMode ? '同事视角预览' : '局域网共享取件';
+    el.roleBadge.textContent = appState.previewGuestMode ? t('app.rolePreview') : t('app.roleGuest');
     el.roleBadge.classList.add('badge-guest');
-    el.hostSubtitle.textContent = `来自 ${appState.hostname || '共享主机'} 的局域网直传 · 支持文件夹目录树与批量打包下载`;
+    el.hostSubtitle.textContent = t('app.subtitleGuest', { host: appState.hostname || 'host' });
   }
 
   if (!appState.authorized && !appState.isHost) {
@@ -176,11 +177,11 @@ export function bindHostAndOtpEvents({ onReloadBootstrap }) {
   el.btnSavePin.addEventListener('click', () => {
     const code = el.hostPinInput.value.trim();
     if (!/^\d{4}$/.test(code)) {
-      showToast('请输入 4 位数字提取码', true);
+      showToast(t('pin.invalid4'), true);
       return;
     }
     saveHostSettings({ pinEnabled: true, pinCode: code });
-    showToast(`提取码已更新为 ${code}`);
+    showToast(t('pin.updated', { code }));
   });
 
   el.btnTroubleshootToggle.addEventListener('click', () => {
@@ -212,7 +213,7 @@ export function bindHostAndOtpEvents({ onReloadBootstrap }) {
       if (ok) {
         await onReloadBootstrap();
       } else {
-        el.pinErrorMsg.textContent = data.error || '提取码错误，请重试';
+        el.pinErrorMsg.textContent = data.error || t('pin.wrong');
         el.otpBoxGroup.classList.remove('shake');
         void el.otpBoxGroup.offsetWidth;
         el.otpBoxGroup.classList.add('shake');
@@ -222,7 +223,7 @@ export function bindHostAndOtpEvents({ onReloadBootstrap }) {
         otpInputs[0]?.focus();
       }
     } catch (_) {
-      el.pinErrorMsg.textContent = '网络请求失败，请检查 Wi-Fi 连接';
+      el.pinErrorMsg.textContent = t('pin.networkErr');
     }
   }
 

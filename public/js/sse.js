@@ -4,6 +4,7 @@ import { renderStats } from './ui/tabs.js';
 import { renderPresence, renderLayoutState } from './ui/host.js';
 import { renderFileList } from './features/files.js';
 import { renderClipList } from './features/clips.js';
+import { t } from './ui/i18n.js';
 
 export function connectSse({ onReloadBootstrap }) {
   if (appState.sse) appState.sse.close();
@@ -22,7 +23,7 @@ export function connectSse({ onReloadBootstrap }) {
     if (!el.offlineBanner.classList.contains('hidden')) {
       el.offlineBanner.classList.remove('notice-warn');
       el.offlineBanner.classList.add('notice-ok');
-      el.offlineText.textContent = '已恢复与共享主机的实时连接';
+      el.offlineText.textContent = t('app.reconnected');
       setTimeout(() => {
         el.offlineBanner.classList.add('hidden');
         el.offlineBanner.classList.remove('notice-ok');
@@ -43,7 +44,7 @@ export function connectSse({ onReloadBootstrap }) {
       appState.files.unshift(file);
       renderStats();
       renderFileList();
-      if (!appState.isHost) showToast(`新文件已共享：${file.name}`);
+      if (!appState.isHost) showToast(t('files.newSharedToast', { name: file.name }));
     }
   });
 
@@ -59,7 +60,7 @@ export function connectSse({ onReloadBootstrap }) {
         renderFileList({ flip: pinChanged });
       } else {
         const dlNode = el.fileList.querySelector(`[data-id="${CSS.escape(updated.id)}"] [data-role="dl-count"]`);
-        if (dlNode) dlNode.textContent = item.downloads > 0 ? `已下载 ${item.downloads} 次` : '待下载';
+        if (dlNode) dlNode.textContent = item.downloads > 0 ? t('files.dlCount', { n: item.downloads }) : t('files.dlPending');
       }
     }
   });
@@ -94,7 +95,7 @@ export function connectSse({ onReloadBootstrap }) {
       appState.clips.unshift(clip);
       renderStats();
       renderClipList();
-      if (!appState.isHost) showToast('收到新的共享剪贴板文本');
+      if (!appState.isHost) showToast(t('clips.newToast'));
     }
   });
 
@@ -122,7 +123,7 @@ export function connectSse({ onReloadBootstrap }) {
   });
 
   es.onerror = () => {
-    el.offlineText.textContent = '与共享主机的实时连接已断开，正在自动重连…';
+    el.offlineText.textContent = t('app.offline');
     el.offlineBanner.classList.remove('hidden');
   };
 }

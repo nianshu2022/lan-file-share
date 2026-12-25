@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lan-file-share-shell-v1.3';
+const CACHE_NAME = 'lan-file-share-shell-v1.4';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -16,6 +16,7 @@ const SHELL_ASSETS = [
   '/js/api.js',
   '/js/sse.js',
   '/js/ui/theme.js',
+  '/js/ui/i18n.js',
   '/js/ui/effects.js',
   '/js/ui/toast.js',
   '/js/ui/tabs.js',

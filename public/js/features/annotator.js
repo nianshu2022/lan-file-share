@@ -1,6 +1,7 @@
 import { el } from '../state.js';
 import { showToast } from '../ui/toast.js';
 import { closeModalWithMotion } from '../ui/modals.js';
+import { t } from '../ui/i18n.js';
 
 // PicRope 灵感：零依赖本地截图圈点、箭头与马赛克打码快传画板
 const annoState = {
@@ -17,7 +18,7 @@ const annoState = {
 function makeTimestampFilename() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, '0');
-  return `截图标注_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
+  return `${t('anno.prefix')}${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
 }
 
 function getCanvasCoords(evt) {
@@ -166,7 +167,7 @@ export function openScreenshotAnnotator(imageFile, onSendFile) {
 
   img.onerror = () => {
     URL.revokeObjectURL(url);
-    showToast('无法解析剪贴板图片，将直接上传原文件');
+    showToast(t('anno.parseErr'));
     if (onSendFile) onSendFile(imageFile);
   };
 
@@ -184,7 +185,7 @@ function closeAnnotator() {
 
 export async function readClipboardImageAndAnnotate(onSendFile) {
   if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
-    showToast('请直接按 Ctrl + V 粘贴系统剪贴板中的截图', false);
+    showToast(t('anno.pasteTip'), false);
     return;
   }
   try {
@@ -198,9 +199,9 @@ export async function readClipboardImageAndAnnotate(onSendFile) {
         return;
       }
     }
-    showToast('当前系统剪贴板中没有检测到截图或图片', true);
+    showToast(t('anno.noImage'), true);
   } catch (_) {
-    showToast('可在页面任意处直接按 Ctrl + V 粘贴截图开启圈点画板');
+    showToast(t('anno.fallbackTip'));
   }
 }
 
@@ -321,7 +322,7 @@ export function bindAnnotatorEvents({ onSendFile }) {
 
     canvas.toBlob((blob) => {
       if (!blob) {
-        showToast('导出标注图片失败', true);
+        showToast(t('anno.exportErr'), true);
         return;
       }
       const annotatedFile = new File([blob], outName, { type: 'image/png' });

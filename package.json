@@ -1,16 +1,35 @@
 {
   "name": "lan-file-share",
-  "version": "1.3.0",
-  "description": "零外部 CDN 依赖、纯离线可用的局域网大文件与文本剪贴板协作服务（支持文件夹目录树、分片断点续传、零拷贝挂载、ZIP64 流式打包、mDNS 域名与离线 PWA）",
+  "version": "1.4.0",
+  "description": "Zero-CDN offline LAN file transfer & clipboard workbench with zero-copy local mount, resumable chunk upload, streaming ZIP64, and mDNS",
   "license": "MIT",
   "main": "src/index.js",
+  "bin": {
+    "lan-file-share": "bin/lan-file-share.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "public/",
+    "LICENSE",
+    "README.md",
+    "README_ZH.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nianshu2022/lan-file-share.git"
+  },
+  "homepage": "https://github.com/nianshu2022/lan-file-share#readme",
+  "bugs": {
+    "url": "https://github.com/nianshu2022/lan-file-share/issues"
+  },
   "engines": {
     "node": ">=18.0.0"
   },
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --test tests/utils.test.js tests/api.test.js",
+    "test": "node --test tests/utils.test.js tests/cli.test.js tests/api.test.js",
     "build:bundle": "node scripts/bundle-sea.js"
   },
   "keywords": [

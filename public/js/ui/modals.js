@@ -2,6 +2,7 @@ import { appState, el, getBaseOriginForShare, getVisibleSortedFiles } from '../s
 import { escapeHtml } from '../utils.js';
 import { fetchQrSvg } from '../api.js';
 import { copyTextWithFeedback } from './toast.js';
+import { t } from './i18n.js';
 
 export function triggerQrScanBeam(containerEl) {
   if (!containerEl) return;
@@ -25,10 +26,10 @@ export function applyTriggerOrigin(panelEl, triggerEl) {
 
 export async function openQrModal(title, targetText, triggerEl, subtitle = '') {
   el.qrModalTitle.textContent = title;
-  el.qrModalSub.textContent = subtitle || '请确保手机与本电脑连接同一 Wi-Fi 或电脑移动热点';
+  el.qrModalSub.textContent = subtitle || t('modal.qrSubDefault');
   el.qrModalUrl.textContent = targetText.length > 160 ? `${targetText.slice(0, 160)}…` : targetText;
   el.qrModalUrl.dataset.fullText = targetText;
-  el.qrSvgBox.innerHTML = '<span style="font-size:13px;color:#64748b">正在生成二维码…</span>';
+  el.qrSvgBox.innerHTML = `<span style="font-size:13px;color:#64748b">${escapeHtml(t('modal.qrLoading'))}</span>`;
   applyTriggerOrigin(el.qrModalPanel, triggerEl);
   el.qrModalBackdrop.classList.remove('hidden', 'is-closing');
   el.appStage.classList.add('is-receded');
@@ -114,7 +115,7 @@ async function renderPreviewContent(file) {
   } else {
     const table = document.createElement('table');
     table.className = 'preview-code-table';
-    table.innerHTML = '<tr><td class="ln">1</td><td>正在读取文本…</td></tr>';
+    table.innerHTML = `<tr><td class="ln">1</td><td>${escapeHtml(t('modal.readingText'))}</td></tr>`;
     el.previewBody.appendChild(table);
     try {
       const res = await fetch(previewUrl);
@@ -124,7 +125,7 @@ async function renderPreviewContent(file) {
         .map((line, i) => `<tr><td class="ln">${i + 1}</td><td>${escapeHtml(line) || ' '}</td></tr>`)
         .join('');
     } catch (_) {
-      table.innerHTML = '<tr><td class="ln">!</td><td>无法读取文件内容</td></tr>';
+      table.innerHTML = `<tr><td class="ln">!</td><td>${escapeHtml(t('modal.readTextErr'))}</td></tr>`;
     }
   }
 }
@@ -141,7 +142,7 @@ export function stepPreviewGallery(delta) {
 
 export function bindModalEvents() {
   el.btnZoomMainQr.addEventListener('click', () => {
-    openQrModal('手机扫码访问共享主页', getBaseOriginForShare(), el.btnZoomMainQr);
+    openQrModal(t('modal.qrTitleDefault'), getBaseOriginForShare(), el.btnZoomMainQr);
   });
 
   el.btnCopyModalUrl.addEventListener('click', () => {

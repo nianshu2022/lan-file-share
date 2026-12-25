@@ -7,6 +7,7 @@ import { openQrModal, openPreviewModal, closeModalWithMotion } from './modals.js
 import { setViewMode } from '../features/files.js';
 import { readClipboardImageAndAnnotate } from '../features/annotator.js';
 import { openHostFolderApi } from '../api.js';
+import { t } from './i18n.js';
 
 // BeUI Command Palette：Ctrl + K 全局瞬时命令与跨区秒搜面板（带流式跟随高亮滑块）
 let currentEntries = [];
@@ -22,10 +23,10 @@ function buildCommandEntries(keyword) {
     const hay = `${file.name} ${file.relativePath || ''} ${file.note || ''}`.toLowerCase();
     if (!kw || hay.includes(kw)) {
       entries.push({
-        group: '共享文件',
+        group: t('cmd.groupFiles'),
         badge: (file.name.split('.').pop() || 'FILE').slice(0, 4).toUpperCase(),
         title: file.relativePath || file.name,
-        hint: `${formatBytes(file.size)} · ${file.previewable ? '回车预览' : '回车下载'}`,
+        hint: `${formatBytes(file.size)} · ${file.previewable ? t('cmd.hintPreview') : t('cmd.hintDownload')}`,
         run: () => {
           if (file.previewable) {
             openPreviewModal(file, null);
@@ -42,13 +43,13 @@ function buildCommandEntries(keyword) {
     const oneLine = clip.content.replace(/\s+/g, ' ').trim();
     if (!kw || oneLine.toLowerCase().includes(kw)) {
       entries.push({
-        group: '共享剪贴板',
-        badge: '文本',
+        group: t('cmd.groupClips'),
+        badge: t('cmd.clipBadge'),
         title: oneLine.slice(0, 68),
-        hint: '回车一键复制',
+        hint: t('cmd.hintCopy'),
         run: async () => {
           const ok = await copyTextRaw(clip.content);
-          showToast(ok ? '已复制该条剪贴板文本' : '请切换到剪贴板手动复制', !ok);
+          showToast(ok ? t('cmd.clipCopied') : t('cmd.clipCopyFail'), !ok);
         }
       });
     }
@@ -58,89 +59,89 @@ function buildCommandEntries(keyword) {
   const effectiveHostView = appState.isHost && !appState.previewGuestMode;
   const actions = [
     {
-      title: '切换深色 / 浅色外观主题',
+      title: t('cmd.actTheme'),
       keywords: 'theme dark light 深色 浅色 夜间 主题',
-      badge: '外观',
-      hint: '即时切换',
+      badge: t('cmd.actThemeBadge'),
+      hint: t('cmd.actThemeHint'),
       run: () => toggleThemeWithTransition(el.btnThemeToggle)
     },
     {
-      title: '打开共享主页手机扫码二维码',
+      title: t('cmd.actQr'),
       keywords: 'qr qrcode 二维码 扫码 连接 地址',
-      badge: '连接',
+      badge: t('cmd.actQrBadge'),
       hint: getBaseOriginForShare(),
-      run: () => openQrModal('手机扫码访问共享主页', getBaseOriginForShare(), null)
+      run: () => openQrModal(t('modal.qrTitleDefault'), getBaseOriginForShare(), null)
     },
     {
-      title: '粘贴剪贴板截图并打开圈点/马赛克标注画板',
+      title: t('cmd.actAnnotate'),
       keywords: 'screenshot annotate mosaic 截图 涂鸦 标注 打码 画板 picrope',
-      badge: '画板',
+      badge: t('cmd.actAnnotateBadge'),
       hint: 'Ctrl + V',
       show: effectiveHostView || appState.settings.allowGuestUpload,
       run: () => readClipboardImageAndAnnotate(onSendAnnotatedFile)
     },
     {
-      title: '选择本地文件上传共享',
+      title: t('cmd.actUpload'),
       keywords: 'upload file 上传 发送 选择文件',
-      badge: '上传',
-      hint: '打开选择器',
+      badge: t('cmd.actUploadBadge'),
+      hint: t('cmd.actUploadHint'),
       show: effectiveHostView || appState.settings.allowGuestUpload,
       run: () => el.fileInput.click()
     },
     {
-      title: '切换到「文件夹 3D 目录树」视图',
+      title: t('cmd.actTree'),
       keywords: 'folder tree view 文件夹 目录树 层级',
-      badge: '视图',
-      hint: '目录树',
+      badge: t('cmd.actViewBadge'),
+      hint: t('cmd.actTreeHint'),
       run: () => {
         switchTab('files');
         setViewMode('tree');
       }
     },
     {
-      title: '切换到「网格卡片」视图',
+      title: t('cmd.actGrid'),
       keywords: 'grid card view 网格 缩略图 卡片',
-      badge: '视图',
-      hint: '网格',
+      badge: t('cmd.actViewBadge'),
+      hint: t('cmd.actGridHint'),
       run: () => {
         switchTab('files');
         setViewMode('grid');
       }
     },
     {
-      title: '切换到「平铺列表」视图',
+      title: t('cmd.actList'),
       keywords: 'list view 列表 平铺',
-      badge: '视图',
-      hint: '列表',
+      badge: t('cmd.actViewBadge'),
+      hint: t('cmd.actListHint'),
       run: () => {
         switchTab('files');
         setViewMode('list');
       }
     },
     {
-      title: '切换到「共享文本剪贴板」分区',
+      title: t('cmd.actClips'),
       keywords: 'clipboard text 剪贴板 文本 链接 代码',
-      badge: '分区',
-      hint: `${appState.clips.length} 条记录`,
+      badge: t('cmd.actClipsBadge'),
+      hint: t('cmd.actClipsHint', { n: appState.clips.length }),
       run: () => {
         switchTab('clips');
         setTimeout(() => el.clipTextarea?.focus(), 80);
       }
     },
     {
-      title: '全部共享文件一键打包下载 (.zip)',
+      title: t('cmd.actZip'),
       keywords: 'zip download all 打包 全部下载 压缩包',
-      badge: '下载',
-      hint: `共 ${appState.files.length} 个文件`,
+      badge: t('cmd.actZipBadge'),
+      hint: t('cmd.actZipHint', { n: appState.files.length }),
       show: appState.files.length > 0,
       run: () => {
         window.location.href = '/api/zip';
       }
     },
     {
-      title: '在系统文件管理器中打开本地保存目录',
+      title: t('cmd.actFolder'),
       keywords: 'explorer folder open 打开本地保存目录 资源管理器',
-      badge: '本机',
+      badge: t('cmd.actFolderBadge'),
       hint: 'uploads/',
       show: appState.isHost,
       run: () => openHostFolderApi()
@@ -152,7 +153,7 @@ function buildCommandEntries(keyword) {
     const hay = `${act.title} ${act.keywords}`.toLowerCase();
     if (!kw || hay.includes(kw)) {
       entries.push({
-        group: '快捷指令',
+        group: t('cmd.groupActions'),
         badge: act.badge,
         title: act.title,
         hint: act.hint,

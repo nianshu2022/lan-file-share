@@ -11,6 +11,7 @@ import { emitSparkBurst, updateDiskSloshLevel } from '../ui/effects.js';
 import { switchTab, renderStats } from '../ui/tabs.js';
 import { renderFileList } from './files.js';
 import { openScreenshotAnnotator, readClipboardImageAndAnnotate } from './annotator.js';
+import { t } from '../ui/i18n.js';
 
 const uploadPendingQueue = [];
 const liveJobs = new Set();
@@ -42,7 +43,7 @@ function syncDynamicIsland(justFinished = false) {
       clearTimeout(islandHideTimer);
       island.classList.add('is-visible', 'is-complete');
       el.islandRingFill.style.strokeDashoffset = '0';
-      el.islandText.textContent = '✓ 全部文件已同步完成';
+      el.islandText.textContent = t('app.islandDone');
       islandHideTimer = setTimeout(() => {
         island.classList.remove('is-visible', 'is-complete');
       }, 1500);
@@ -71,7 +72,11 @@ function syncDynamicIsland(justFinished = false) {
   const ratio = sumTotal > 0 ? Math.min(1, sumLoaded / sumTotal) : 0;
   const pct = Math.round(ratio * 100);
   el.islandRingFill.style.strokeDashoffset = (ISLAND_CIRC * (1 - ratio)).toFixed(2);
-  el.islandText.textContent = `传输中 ${totalJobs} 项 · ${pct}%${sumSpeed > 0 ? ` · ${formatBytes(sumSpeed)}/s` : ''}`;
+  el.islandText.textContent = t('app.islandProgress', {
+    count: totalJobs,
+    pct,
+    speed: sumSpeed > 0 ? ` · ${formatBytes(sumSpeed)}/s` : ''
+  });
 }
 
 // ---------------- DawnUI 05·20 Drop Zone：流速感应 SVG 虚线引擎 ----------------
@@ -147,8 +152,8 @@ export function enqueueFilesForUpload(fileItems) {
           <span class="upload-name" title="${escapeHtml(displayLabel)}">${escapeHtml(displayLabel)}</span>
         </div>
         <div class="upload-right-box">
-          <span class="upload-meta tabular">排队中 · ${formatBytes(file.size)}</span>
-          <button type="button" class="upload-cancel-btn">取消</button>
+          <span class="upload-meta tabular">${escapeHtml(t('upload.queued', { size: formatBytes(file.size) }))}</span>
+          <button type="button" class="upload-cancel-btn">${escapeHtml(t('upload.cancel'))}</button>
         </div>
       </div>
       <div class="progress-track"><div class="progress-bar"></div></div>
@@ -219,7 +224,7 @@ function updateRowVisualProgress(job, loaded, total, speedBps, etaSec) {
   }
   const pct = Math.round(ratio * 100);
   row.querySelector('.upload-meta').textContent =
-    `${pct}% · ${formatBytes(speedBps)}/s${etaSec > 1 ? ` · 剩 ${etaSec}s` : ''}`;
+    `${pct}% · ${formatBytes(speedBps)}/s${etaSec > 1 ? t('upload.eta', { sec: etaSec }) : ''}`;
 
   syncDynamicIsland(false);
 }
@@ -234,7 +239,7 @@ function finalizeRowSuccess(job, uploadedDto) {
 
   barEl.style.transform = 'scaleX(1)';
   row.classList.add('is-done');
-  metaEl.textContent = `✓ 已完成 (${formatBytes(file.size)})`;
+  metaEl.textContent = t('upload.done', { size: formatBytes(file.size) });
   emitSparkBurst(row.querySelector('.status-mark-svg'), '#10b981');
   updateDiskSloshLevel(undefined, 0.75);
 
@@ -324,7 +329,7 @@ async function runChunkedResumableJob(job) {
     const startedAt = performance.now();
 
     if (initData.resumed && offset > 0) {
-      metaEl.textContent = `断点续传自 ${formatBytes(offset)}…`;
+      metaEl.textContent = t('upload.resuming', { size: formatBytes(offset) });
     }
 
     let retries = 0;
@@ -355,19 +360,19 @@ async function runChunkedResumableJob(job) {
         } else if (res.status === 409 && typeof res.data?.offset === 'number') {
           offset = res.data.offset;
         } else if (res.status === 413 || res.status === 507 || res.status === 403 || res.status === 401) {
-          finalizeRowError(job, res.data?.error || '上传被拒绝');
+          finalizeRowError(job, res.data?.error || t('upload.rejected'));
           return;
         } else {
-          throw new Error(res.data?.error || '分片上传异常');
+          throw new Error(res.data?.error || t('upload.chunkErr'));
         }
       } catch (err) {
         if (job.cancelled) return;
         retries++;
         if (retries > MAX_CHUNK_RETRIES) {
-          finalizeRowError(job, `${err.message}（再次拖入同文件可断点续传）`);
+          finalizeRowError(job, t('upload.retryExhausted', { msg: err.message }));
           return;
         }
-        metaEl.textContent = `网络抖动，正在自动断点重连 (${retries}/${MAX_CHUNK_RETRIES})…`;
+        metaEl.textContent = t('upload.retrying', { curr: retries, max: MAX_CHUNK_RETRIES });
         await sleep(800 * retries);
         const status = await queryChunkUploadStatusApi(job.sessionId);
         if (status && typeof status.offset === 'number') {
@@ -377,7 +382,7 @@ async function runChunkedResumableJob(job) {
     }
   } catch (err) {
     if (!job.cancelled) {
-      finalizeRowError(job, err.message || '初始化上传失败');
+      finalizeRowError(job, err.message || t('upload.initErr'));
     }
   }
 }
@@ -418,7 +423,7 @@ function runSingleStreamJob(job) {
         } catch (_) {}
         finalizeRowSuccess(job, dto);
       } else {
-        let msg = '上传失败';
+        let msg = t('upload.failed');
         try {
           msg = JSON.parse(xhr.responseText).error || msg;
         } catch (_) {}
@@ -429,7 +434,7 @@ function runSingleStreamJob(job) {
 
     xhr.onerror = () => {
       if (!job.cancelled) {
-        finalizeRowError(job, '网络中断');
+        finalizeRowError(job, t('upload.netDrop'));
       }
       resolve();
     };
@@ -481,7 +486,7 @@ async function extractDataTransferFiles(dataTransfer) {
 async function submitLocalMount() {
   const targetPath = el.mountPathInput.value.trim();
   if (!targetPath) {
-    showToast('请先输入本机文件或文件夹完整路径', true);
+    showToast(t('upload.mountEmpty'), true);
     el.mountPathInput.focus();
     return;
   }
@@ -507,7 +512,10 @@ async function submitLocalMount() {
       renderFileList();
     }
     emitSparkBurst(el.btnConfirmMount, '#10b981');
-    showToast(`已零拷贝挂载 ${res.mountedCount} 个文件${res.skippedCount > 0 ? `（跳过 ${res.skippedCount} 个已挂载）` : ''}`);
+    showToast(t('upload.mountOk', {
+      count: res.mountedCount,
+      skipped: res.skippedCount > 0 ? t('upload.mountSkipped', { n: res.skippedCount }) : ''
+    }));
   } catch (err) {
     showToast(err.message, true);
   } finally {
