@@ -168,6 +168,42 @@ body {
   padding: 0 20px;
 }
 
+@media (max-width: 560px) {
+  .container {
+    padding: 0 12px;
+  }
+}
+
+/* 统一键盘导航焦点环（仅 :focus-visible 触发，不干扰鼠标点击视觉） */
+:is(button, a, input, select, textarea, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 精细自定义滚动条 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
 /* 弹窗唤起时背后主舞台退后纵深效果 */
 .app-stage {
   min-height: 100vh;

@@ -38,10 +38,10 @@ Most LAN transfer tools either rely on external signaling servers, break offline
 ## Highlights
 
 - **Bilingual Offline UI (`中文` / `EN`)** — Instant toggle in the header with automatic browser language detection (`localStorage` persisted).
-- **Host / Guest Separation** — Host console on `127.0.0.1` manages adapters, QR code, mounting, guest-upload toggle, and 4-digit PIN protection (with brute-force lockout & `429 Retry-After`).
-- **3D Folder Tree, Grid & List Views** — Breadcrumb navigation, one-click sub-folder ZIP download, drag-to-paint multi-select, inline notes, pinning, and undoable soft delete.
-- **Refined Local-First Interactions** — Liquid-glass surfaces, View Transitions circular theme switch, `Ctrl + K` command palette, Dynamic Island transfer pill, Slosh Gauge disk monitor, Hold-to-Confirm clear, and depth-stacked swipe-dismiss toasts.
-- **Download Controls & Disk Guards** — Burn-after-N-downloads, auto-expiry sweeps, startup orphan temp cleanup, max upload size limit, and minimum free-disk guard.
+- **Host / Guest Separation** — Host console on `127.0.0.1` manages adapters, QR code, mounting, guest-upload toggle, and **4–8 digit PIN protection** (one-click PIN rotation to sign out old guests, remembered gate input mode, brute-force lockout & `429 Retry-After`), plus optional member nicknames.
+- **3D Folder Tree, Grid & List Views** — Breadcrumb navigation, one-click sub-folder ZIP download, drag-to-paint multi-select, inline notes, pinning, undoable soft delete, plus image zoom preview and one-click code copy.
+- **Refined Local-First Interactions** — Floating liquid-glass island navbar, View Transitions circular theme switch, `Ctrl + K` command palette, Dynamic Island transfer pill, Slosh Gauge disk monitor, Hold-to-Confirm clear, and depth-stacked swipe-dismiss toasts.
+- **Download Controls & Disk Guards** — Burn-after-N-downloads, auto-expiry sweeps, startup orphan temp cleanup, chunk upload client IP ownership checks, `X-Content-Type-Options: nosniff`, max upload size limit, and minimum free-disk guard.
 - **Offline PWA** — Installable manifest & service worker shell cache.
 
 ## Quick Start

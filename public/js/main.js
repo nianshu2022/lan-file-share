@@ -78,7 +78,16 @@ async function loadBootstrapInfo() {
       connectSse({ onReloadBootstrap: loadBootstrapInfo });
       checkPendingTargetDownload();
     } else {
-      setTimeout(() => document.querySelector('.otp-input')?.focus(), 60);
+      if (appState.sse) {
+        appState.sse.close();
+        appState.sse = null;
+      }
+      el.offlineBanner.classList.add('hidden');
+      setTimeout(() => {
+        const useLong = localStorage.getItem('lfs_pin_mode') === 'long';
+        const target = useLong ? el.longPinInput : document.querySelector('.otp-input');
+        target?.focus();
+      }, 60);
     }
   } catch (_) {
     el.skeletonList.classList.add('hidden');

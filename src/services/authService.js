@@ -79,6 +79,19 @@ function createAuthService({
     };
   }
 
+  const MAX_RATE_RECORDS = 500;
+
+  function prunePinRateRecords(now) {
+    if (pinRateRecords.size < MAX_RATE_RECORDS) return;
+    for (const [key, rec] of pinRateRecords.entries()) {
+      const expiredLock = rec.lockedUntil && now >= rec.lockedUntil;
+      const stale = now - rec.lastAttemptAt > lockoutMs * 2;
+      if (expiredLock || stale) {
+        pinRateRecords.delete(key);
+      }
+    }
+  }
+
   function recordPinAttempt(req, success) {
     const ip = getClientIp(req) || 'unknown';
     if (success) {
@@ -86,6 +99,7 @@ function createAuthService({
       return { locked: false, retryAfterSec: 0, remainingAttempts: maxAttempts };
     }
     const now = Date.now();
+    prunePinRateRecords(now);
     const prev = pinRateRecords.get(ip) || { failures: 0, lockedUntil: 0, lastAttemptAt: now };
     const failures = prev.failures + 1;
     let lockedUntil = 0;

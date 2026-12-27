@@ -153,8 +153,10 @@ async function streamZipBundle(
   let archiveNeedsZip64 = Boolean(forceZip64) || validEntries.length >= UINT16_MAX;
   const centralRecords = [];
   let clientClosed = false;
-  req.on('close', () => {
-    clientClosed = true;
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      clientClosed = true;
+    }
   });
 
   const writeChunk = (buf) =>
@@ -208,6 +210,25 @@ async function streamZipBundle(
     await new Promise((resolve, reject) => {
       const readStream = fs.createReadStream(entry.diskPath);
       const deflater = zlib.createDeflateRaw({ level: 1 });
+      let settled = false;
+
+      const finish = (err) => {
+        if (settled) return;
+        settled = true;
+        res.off('close', onClientClose);
+        if (err) reject(err);
+        else resolve();
+      };
+
+      const onClientClose = () => {
+        if (res.writableEnded) return;
+        clientClosed = true;
+        readStream.destroy();
+        deflater.destroy();
+        finish();
+      };
+
+      res.once('close', onClientClose);
 
       readStream.on('data', (chunk) => {
         uncompressedSize += chunk.length;
@@ -215,17 +236,20 @@ async function streamZipBundle(
       });
 
       deflater.on('data', (cChunk) => {
+        if (clientClosed) return;
         compressedSize += cChunk.length;
         offset += cChunk.length;
-        if (!clientClosed && !res.write(cChunk)) {
+        if (!res.write(cChunk)) {
           deflater.pause();
-          res.once('drain', () => deflater.resume());
+          res.once('drain', () => {
+            if (!clientClosed) deflater.resume();
+          });
         }
       });
 
-      deflater.on('end', resolve);
-      deflater.on('error', reject);
-      readStream.on('error', reject);
+      deflater.on('end', () => finish());
+      deflater.on('error', finish);
+      readStream.on('error', finish);
 
       readStream.pipe(deflater);
     });

@@ -184,8 +184,12 @@ function startInlineNoteEdit(file, cardEl) {
         const { ok, data } = await patchFileMetaApi(file.id, { note: nextNote });
         if (ok && data.file) {
           Object.assign(file, data.file);
+        } else {
+          showToast(data?.error || t('files.noteSaveFail'), true);
         }
-      } catch (_) {}
+      } catch (_) {
+        showToast(t('files.noteSaveFail'), true);
+      }
     }
     renderFileList();
   };
@@ -542,6 +546,15 @@ function createFileCardElement(file, effectiveHostView, visibleList, { hideFolde
       startInlineNoteEdit(file, li);
     } else if (action === 'delete') {
       trashFilesWithUndo([file.id]);
+    }
+  });
+
+  li.addEventListener('keydown', (e) => {
+    const check = e.target.closest('.select-check[data-action="toggle-select"]');
+    if (!check) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggleFileSelection(file.id, e.shiftKey, visibleList);
     }
   });
 

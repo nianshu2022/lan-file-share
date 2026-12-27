@@ -1,4 +1,4 @@
-import { appState, el, getBaseOriginForShare, getMdnsOriginForShare } from '../state.js';
+import { appState, el, getBaseOriginForShare, getMdnsOriginForShare, getSenderNickname } from '../state.js';
 import { escapeHtml, rollNumber } from '../utils.js';
 import { fetchQrSvg, verifyPinApi, updateHostSettingsApi, openHostFolderApi } from '../api.js';
 import { showToast, copyTextWithFeedback } from './toast.js';
@@ -132,8 +132,10 @@ export function bindHostAndOtpEvents({ onReloadBootstrap }) {
       appState.settings = { ...appState.settings, ...(data.settings || {}) };
       renderHostSettings();
       renderLayoutState();
+      return true;
     } catch (err) {
       showToast(err.message, true);
+      return false;
     }
   }
 
@@ -174,15 +176,39 @@ export function bindHostAndOtpEvents({ onReloadBootstrap }) {
     saveHostSettings({ pinEnabled: next, pinCode: el.hostPinInput.value.trim() || '2580' });
   });
 
-  el.btnSavePin.addEventListener('click', () => {
+  el.btnSavePin.addEventListener('click', async () => {
     const code = el.hostPinInput.value.trim();
-    if (!/^\d{4}$/.test(code)) {
+    if (!/^\d{4,8}$/.test(code)) {
       showToast(t('pin.invalid4'), true);
       return;
     }
-    saveHostSettings({ pinEnabled: true, pinCode: code });
-    showToast(t('pin.updated', { code }));
+    const ok = await saveHostSettings({ pinEnabled: true, pinCode: code });
+    if (ok) showToast(t('pin.updated', { code }));
   });
+
+  el.btnRotatePin?.addEventListener('click', async () => {
+    el.btnRotatePin.disabled = true;
+    try {
+      const data = await updateHostSettingsApi({ rotatePin: true });
+      appState.settings = { ...appState.settings, ...(data.settings || {}) };
+      renderHostSettings();
+      renderLayoutState();
+      showToast(t('host.rotatedPin', { code: appState.settings.pinCode }));
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      el.btnRotatePin.disabled = false;
+    }
+  });
+
+  if (el.senderNicknameInput) {
+    el.senderNicknameInput.value = getSenderNickname();
+    el.senderNicknameInput.addEventListener('input', () => {
+      const clean = el.senderNicknameInput.value.replace(/[\x00-\x1F\x7F<>]/g, '').trim().slice(0, 24);
+      if (clean) localStorage.setItem('lfs_nickname', clean);
+      else localStorage.removeItem('lfs_nickname');
+    });
+  }
 
   el.btnTroubleshootToggle.addEventListener('click', () => {
     const open = el.troubleshootCollapse.classList.toggle('is-open');
@@ -200,32 +226,80 @@ export function bindHostAndOtpEvents({ onReloadBootstrap }) {
     renderClipList();
   });
 
-  // OTP 4-digit PIN gate (with lockout feedback)
+  // OTP 4-digit PIN gate + optional 5–8 digit input (remembers last mode in localStorage)
   const otpInputs = Array.from(document.querySelectorAll('.otp-input'));
+  let usingLongPin = localStorage.getItem('lfs_pin_mode') === 'long';
 
-  async function submitOtpPin() {
-    const pin = otpInputs.map((i) => i.value).join('');
-    if (pin.length < 4) return;
+  function applyPinInputMode() {
+    el.otpBoxGroup.classList.toggle('hidden', usingLongPin);
+    el.longPinWrap?.classList.toggle('hidden', !usingLongPin);
+    if (el.btnTogglePinMode) {
+      el.btnTogglePinMode.textContent = usingLongPin ? t('pin.switchToOtp') : t('pin.switchToLong');
+    }
+  }
+  applyPinInputMode();
+
+  async function verifyPinValue(pin) {
     el.pinErrorMsg.textContent = '';
-
     try {
       const { ok, data } = await verifyPinApi(pin);
       if (ok) {
         await onReloadBootstrap();
       } else {
         el.pinErrorMsg.textContent = data.error || t('pin.wrong');
-        el.otpBoxGroup.classList.remove('shake');
-        void el.otpBoxGroup.offsetWidth;
-        el.otpBoxGroup.classList.add('shake');
-        otpInputs.forEach((inp) => {
-          inp.value = '';
-        });
-        otpInputs[0]?.focus();
+        const shakeTarget = usingLongPin ? el.longPinWrap : el.otpBoxGroup;
+        shakeTarget?.classList.remove('shake');
+        void shakeTarget?.offsetWidth;
+        shakeTarget?.classList.add('shake');
+        if (usingLongPin) {
+          el.longPinInput.select();
+        } else {
+          otpInputs.forEach((inp) => {
+            inp.value = '';
+          });
+          otpInputs[0]?.focus();
+        }
       }
     } catch (_) {
       el.pinErrorMsg.textContent = t('pin.networkErr');
     }
   }
+
+  async function submitOtpPin() {
+    const pin = otpInputs.map((i) => i.value).join('');
+    if (pin.length < 4) return;
+    await verifyPinValue(pin);
+  }
+
+  async function submitLongPin() {
+    const pin = (el.longPinInput?.value || '').trim();
+    if (!/^\d{4,8}$/.test(pin)) {
+      el.pinErrorMsg.textContent = t('pin.invalid4');
+      el.longPinInput?.focus();
+      return;
+    }
+    await verifyPinValue(pin);
+  }
+
+  el.btnTogglePinMode?.addEventListener('click', () => {
+    usingLongPin = !usingLongPin;
+    localStorage.setItem('lfs_pin_mode', usingLongPin ? 'long' : 'otp');
+    el.pinErrorMsg.textContent = '';
+    applyPinInputMode();
+    if (usingLongPin) {
+      setTimeout(() => el.longPinInput?.focus(), 30);
+    } else {
+      setTimeout(() => otpInputs[0]?.focus(), 30);
+    }
+  });
+
+  el.btnSubmitLongPin?.addEventListener('click', submitLongPin);
+  el.longPinInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitLongPin();
+    }
+  });
 
   otpInputs.forEach((inp, idx) => {
     inp.addEventListener('input', () => {

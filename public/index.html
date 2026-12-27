@@ -97,6 +97,10 @@
             <div id="presencePopover" class="popover-card hidden" role="region" aria-label="当前在线设备" data-i18n-aria="header.presenceRegion">
               <div class="popover-title" data-i18n="header.presenceTitle">当前已连接设备</div>
               <ul id="presenceList" class="presence-list"></ul>
+              <div class="presence-nick-box">
+                <label for="senderNicknameInput" class="presence-nick-label" data-i18n="header.nickLabel">我的显示昵称（可选）</label>
+                <input id="senderNicknameInput" type="text" maxlength="24" class="presence-nick-input" placeholder="如：张三" data-i18n-placeholder="header.nickPlaceholder" />
+              </div>
             </div>
           </div>
 
@@ -144,13 +148,18 @@
           </svg>
         </div>
         <h2 class="pin-title" data-i18n="pin.title">输入提取码访问共享</h2>
-        <p class="pin-desc" data-i18n="pin.desc">分享者已开启提取码保护，请输入 4 位数字提取码</p>
+        <p class="pin-desc" data-i18n="pin.desc">分享者已开启提取码保护，请输入 4–8 位数字提取码</p>
         <div id="otpBoxGroup" class="otp-group" role="group" aria-label="4位提取码" data-i18n-aria="pin.groupAria">
           <input type="text" inputmode="numeric" maxlength="1" class="otp-input" data-idx="0" autocomplete="one-time-code" aria-label="第1位" />
           <input type="text" inputmode="numeric" maxlength="1" class="otp-input" data-idx="1" aria-label="第2位" />
           <input type="text" inputmode="numeric" maxlength="1" class="otp-input" data-idx="2" aria-label="第3位" />
           <input type="text" inputmode="numeric" maxlength="1" class="otp-input" data-idx="3" aria-label="第4位" />
         </div>
+        <div id="longPinWrap" class="long-pin-wrap hidden">
+          <input id="longPinInput" type="password" inputmode="numeric" maxlength="8" class="long-pin-input" placeholder="输入 4-8 位数字提取码" data-i18n-placeholder="pin.longPlaceholder" autocomplete="one-time-code" />
+          <button id="btnSubmitLongPin" type="button" class="btn btn-primary btn-sm" data-i18n="pin.unlockBtn">解锁访问</button>
+        </div>
+        <button id="btnTogglePinMode" type="button" class="pin-mode-toggle" data-i18n="pin.switchToLong">使用 5–8 位提取码？</button>
         <p id="pinErrorMsg" class="pin-error" aria-live="assertive"></p>
       </section>
 
@@ -275,10 +284,18 @@
                   <div id="pinRevealWrap" class="collapse-grid">
                     <div class="collapse-inner">
                       <div class="pin-config-row">
-                        <label for="hostPinInput" class="pin-config-label" data-i18n="host.pinLabel">4 位提取码</label>
+                        <label for="hostPinInput" class="pin-config-label" data-i18n="host.pinLabel">提取码 (4–8 位)</label>
                         <div class="pin-config-controls">
-                          <input id="hostPinInput" type="text" inputmode="numeric" maxlength="4" class="pin-mini-input" value="2580" />
+                          <input id="hostPinInput" type="text" inputmode="numeric" maxlength="8" class="pin-mini-input" value="2580" />
                           <button id="btnSavePin" type="button" class="btn btn-tonal btn-sm" data-i18n="host.save">保存</button>
+                          <button id="btnRotatePin" type="button" class="icon-btn icon-btn-sm" title="一键生成新提取码并踢出旧访客" data-i18n-title="host.rotatePinTitle" aria-label="刷新提取码" data-i18n-aria="host.rotatePinTitle">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                              <path d="M3 3v5h5"/>
+                              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                              <path d="M16 16h5v5"/>
+                            </svg>
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -582,7 +599,7 @@
     <div id="qrModalPanel" class="modal-panel">
       <div class="modal-head">
         <h3 id="qrModalTitle" class="modal-title truncate">手机扫码访问</h3>
-        <button id="btnCloseQrModal" type="button" class="icon-btn" aria-label="关闭弹窗">
+        <button id="btnCloseQrModal" type="button" class="icon-btn" aria-label="关闭弹窗" data-i18n-aria="modal.closeAria">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
           </svg>

@@ -1,4 +1,4 @@
-import { appState, el } from '../state.js';
+import { appState, el, getSenderNickname } from '../state.js';
 import { formatBytes, escapeHtml } from '../utils.js';
 import {
   initChunkUploadApi,
@@ -399,6 +399,8 @@ function runSingleStreamJob(job) {
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
     xhr.setRequestHeader('X-File-Size', String(file.size));
+    const nick = getSenderNickname();
+    if (nick) xhr.setRequestHeader('X-Sender-Name', encodeURIComponent(nick));
     if (relativePath) {
       xhr.setRequestHeader('X-Relative-Path', encodeURIComponent(relativePath));
     }
@@ -552,6 +554,13 @@ export function bindUploadEvents() {
   el.dropZone.addEventListener('click', (e) => {
     if (e.target.closest('button')) return;
     el.fileInput.click();
+  });
+  el.dropZone.addEventListener('keydown', (e) => {
+    if (e.target !== el.dropZone) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      el.fileInput.click();
+    }
   });
 
   el.btnPasteAnnotate?.addEventListener('click', () => {

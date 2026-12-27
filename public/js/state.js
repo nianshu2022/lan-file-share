@@ -50,6 +50,7 @@ export const el = {
   onlineCountNum: document.getElementById('onlineCountNum'),
   presencePopover: document.getElementById('presencePopover'),
   presenceList: document.getElementById('presenceList'),
+  senderNicknameInput: document.getElementById('senderNicknameInput'),
 
   hostHeaderActions: document.getElementById('hostHeaderActions'),
   btnOpenFolder: document.getElementById('btnOpenFolder'),
@@ -60,6 +61,10 @@ export const el = {
 
   pinGateSection: document.getElementById('pinGateSection'),
   otpBoxGroup: document.getElementById('otpBoxGroup'),
+  longPinWrap: document.getElementById('longPinWrap'),
+  longPinInput: document.getElementById('longPinInput'),
+  btnSubmitLongPin: document.getElementById('btnSubmitLongPin'),
+  btnTogglePinMode: document.getElementById('btnTogglePinMode'),
   pinErrorMsg: document.getElementById('pinErrorMsg'),
 
   workspaceArea: document.getElementById('workspaceArea'),
@@ -90,6 +95,7 @@ export const el = {
   pinRevealWrap: document.getElementById('pinRevealWrap'),
   hostPinInput: document.getElementById('hostPinInput'),
   btnSavePin: document.getElementById('btnSavePin'),
+  btnRotatePin: document.getElementById('btnRotatePin'),
   btnTroubleshootToggle: document.getElementById('btnTroubleshootToggle'),
   troubleshootCollapse: document.getElementById('troubleshootCollapse'),
 
@@ -193,6 +199,10 @@ export const el = {
   btnAnnoSendRaw: document.getElementById('btnAnnoSendRaw'),
   btnAnnoSendFinal: document.getElementById('btnAnnoSendFinal')
 };
+
+export function getSenderNickname() {
+  return (localStorage.getItem('lfs_nickname') || '').trim().slice(0, 24);
+}
 
 export function getBaseOriginForShare() {
   if (appState.isHost && appState.selectedIp) {

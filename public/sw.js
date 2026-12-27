@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lan-file-share-shell-v1.4';
+const CACHE_NAME = 'lan-file-share-shell-v1.4.5';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

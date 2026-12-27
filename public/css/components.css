@@ -555,17 +555,66 @@
 }
 
 .pin-mini-input {
-  width: 80px;
+  width: 96px;
   height: 36px;
   border-radius: 10px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text-primary);
   text-align: center;
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  font-family: Consolas, monospace;
+}
+
+.long-pin-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.long-pin-wrap.shake {
+  animation: errorShake 360ms var(--ease-out);
+}
+
+.long-pin-input {
+  width: 196px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  text-align: center;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: 3px;
   font-family: Consolas, monospace;
+  outline: none;
+}
+
+.long-pin-input:focus {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.pin-mode-toggle {
+  margin-top: 14px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pin-mode-toggle:hover {
+  color: var(--accent);
 }
 
 /* 手风琴排障面板 */

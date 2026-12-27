@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -51,6 +52,38 @@ function createRequestHandler({
   getActivePort
 }) {
   const { state } = store;
+
+  function sanitizeSenderNickname(raw) {
+    if (!raw) return '';
+    let decoded = String(raw);
+    try {
+      decoded = decodeURIComponent(decoded);
+    } catch (_) {}
+    return decoded
+      .replace(/[\x00-\x1F\x7F<>]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 24);
+  }
+
+  function resolveSenderLabel(req, isHost) {
+    const nick = sanitizeSenderNickname(req.headers['x-sender-name'] || '');
+    if (isHost) return nick ? `${nick} (本机)` : '本机分享';
+    const ip = getClientIp(req);
+    return nick ? `${nick} (${ip})` : `${parseDeviceLabel(req.headers['user-agent'])} (${ip})`;
+  }
+
+  function generateRandomPin(length = 4, avoid = '') {
+    const len = Math.min(8, Math.max(4, Number(length) || 4));
+    for (let attempt = 0; attempt < 20; attempt++) {
+      let code = '';
+      for (let i = 0; i < len; i++) {
+        code += String(crypto.randomInt(0, 10));
+      }
+      if (code !== avoid) return code;
+    }
+    return String(crypto.randomInt(10 ** (len - 1), 10 ** len));
+  }
 
   function ensureSendPermission(req, res, urlObj, isHost) {
     if (isHost) return true;
@@ -179,6 +212,10 @@ function createRequestHandler({
       // 3. Offline QR Code SVG
       if (req.method === 'GET' && pathname === '/api/qr') {
         const text = urlObj.searchParams.get('text') || `http://127.0.0.1:${activePort}`;
+        if (text.length > 2048) {
+          sendJson(res, 400, { error: '二维码内容过长（最多 2048 字符）' });
+          return;
+        }
         const dark = urlObj.searchParams.get('dark') || '#0f172a';
         const light = urlObj.searchParams.get('light') || '#ffffff';
         if (QRCode) {
@@ -190,7 +227,8 @@ function createRequestHandler({
           });
           res.writeHead(200, {
             'Content-Type': 'image/svg+xml; charset=utf-8',
-            'Cache-Control': 'no-cache'
+            'Cache-Control': 'no-cache',
+            'X-Content-Type-Options': 'nosniff'
           });
           res.end(svg);
         } else {
@@ -225,9 +263,7 @@ function createRequestHandler({
       if (req.method === 'POST' && pathname === '/api/upload/init') {
         if (!ensureSendPermission(req, res, urlObj, isHost)) return;
         const body = await readJsonBody(req);
-        const uploader = isHost
-          ? '本机分享'
-          : `${parseDeviceLabel(req.headers['user-agent'])} (${getClientIp(req)})`;
+        const uploader = resolveSenderLabel(req, isHost);
         const result = uploadSessions.initOrResumeSession({
           clientIp: getClientIp(req),
           uploader,
@@ -249,9 +285,13 @@ function createRequestHandler({
       if (req.method === 'GET' && pathname === '/api/upload/chunk') {
         if (!ensureSendPermission(req, res, urlObj, isHost)) return;
         const sessionId = urlObj.searchParams.get('sessionId') || '';
-        const status = uploadSessions.getSessionStatus(sessionId);
+        const status = uploadSessions.getSessionStatus(sessionId, getClientIp(req));
         if (!status) {
           sendJson(res, 404, { error: '上传会话不存在或已过期' });
+          return;
+        }
+        if (status.forbidden) {
+          sendJson(res, 403, { error: '无权查看其他设备的上传会话' });
           return;
         }
         sendJson(res, 200, { ok: true, ...status });
@@ -265,7 +305,7 @@ function createRequestHandler({
           0,
           parseInt(urlObj.searchParams.get('offset') || req.headers['x-chunk-offset'] || '0', 10) || 0
         );
-        const result = await uploadSessions.appendChunkStream(req, sessionId, offset);
+        const result = await uploadSessions.appendChunkStream(req, sessionId, offset, getClientIp(req));
         if (!result.ok) {
           sendJson(res, result.status || 400, { error: result.error, offset: result.offset });
           return;
@@ -277,7 +317,11 @@ function createRequestHandler({
       if (req.method === 'DELETE' && pathname === '/api/upload/chunk') {
         if (!ensureSendPermission(req, res, urlObj, isHost)) return;
         const sessionId = urlObj.searchParams.get('sessionId') || '';
-        uploadSessions.cancelSession(sessionId);
+        const result = uploadSessions.cancelSession(sessionId, getClientIp(req));
+        if (result && result.status === 403) {
+          sendJson(res, 403, { error: '无权取消其他设备的上传会话' });
+          return;
+        }
         sendJson(res, 200, { ok: true });
         return;
       }
@@ -341,6 +385,11 @@ function createRequestHandler({
 
         req.on('aborted', cleanupTemp);
         req.on('error', cleanupTemp);
+        req.on('close', () => {
+          if (!req.complete && !writeStream.writableFinished) {
+            cleanupTemp();
+          }
+        });
         writeStream.on('error', (err) => {
           cleanupTemp();
           if (!res.headersSent) {
@@ -387,7 +436,7 @@ function createRequestHandler({
             mime: getMimeType(originalName),
             category: getFileCategory(originalName),
             uploadedAt: Date.now(),
-            uploader: isHost ? '本机分享' : `${parseDeviceLabel(req.headers['user-agent'])} (${getClientIp(req)})`,
+            uploader: resolveSenderLabel(req, isHost),
             downloads: 0,
             maxDownloads,
             expiresAt
@@ -591,7 +640,7 @@ function createRequestHandler({
         const clip = {
           id: generateShortId(existingClipIds),
           content,
-          sender: isHost ? '本机分享' : `${parseDeviceLabel(req.headers['user-agent'])} (${getClientIp(req)})`,
+          sender: resolveSenderLabel(req, isHost),
           createdAt: Date.now()
         };
         state.clips.unshift(clip);
@@ -634,21 +683,31 @@ function createRequestHandler({
           return;
         }
         const body = await readJsonBody(req);
+        const prevPin = String(state.settings.pinCode || '');
+        let pinChanged = false;
         if (typeof body.allowGuestUpload === 'boolean') {
           state.settings.allowGuestUpload = body.allowGuestUpload;
         }
         if (typeof body.pinEnabled === 'boolean') {
           state.settings.pinEnabled = body.pinEnabled;
         }
-        if (typeof body.pinCode === 'string' && /^\d{4,8}$/.test(body.pinCode.trim())) {
-          state.settings.pinCode = body.pinCode.trim();
+        if (body.rotatePin === true) {
+          state.settings.pinEnabled = true;
+          const desiredLen = Math.min(8, Math.max(4, prevPin.length || 4));
+          state.settings.pinCode = generateRandomPin(desiredLen, prevPin);
+          pinChanged = true;
+        } else if (typeof body.pinCode === 'string' && /^\d{4,8}$/.test(body.pinCode.trim())) {
+          const nextPin = body.pinCode.trim();
+          if (nextPin !== prevPin) pinChanged = true;
+          state.settings.pinCode = nextPin;
         }
         store.saveState();
         sse.broadcastEvent('settings-changed', {
           allowGuestUpload: state.settings.allowGuestUpload,
-          pinEnabled: state.settings.pinEnabled
+          pinEnabled: state.settings.pinEnabled,
+          ...(pinChanged ? { pinRotated: true } : {})
         });
-        sendJson(res, 200, { ok: true, settings: state.settings });
+        sendJson(res, 200, { ok: true, settings: state.settings, pinChanged });
         return;
       }
 
@@ -676,7 +735,10 @@ function createRequestHandler({
         const fileItem = state.files.find((f) => f.id === fileId);
 
         if (!fileItem) {
-          res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.writeHead(404, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'X-Content-Type-Options': 'nosniff'
+          });
           res.end(renderNotFoundPage());
           return;
         }

@@ -4,6 +4,8 @@ import { fetchQrSvg } from '../api.js';
 import { copyTextWithFeedback } from './toast.js';
 import { t } from './i18n.js';
 
+let lastTriggerEl = null;
+
 export function triggerQrScanBeam(containerEl) {
   if (!containerEl) return;
   containerEl.classList.remove('qr-scan-beam');
@@ -25,6 +27,7 @@ export function applyTriggerOrigin(panelEl, triggerEl) {
 }
 
 export async function openQrModal(title, targetText, triggerEl, subtitle = '') {
+  lastTriggerEl = triggerEl || document.activeElement;
   el.qrModalTitle.textContent = title;
   el.qrModalSub.textContent = subtitle || t('modal.qrSubDefault');
   el.qrModalUrl.textContent = targetText.length > 160 ? `${targetText.slice(0, 160)}…` : targetText;
@@ -39,8 +42,12 @@ export async function openQrModal(title, targetText, triggerEl, subtitle = '') {
     if (svg) {
       el.qrSvgBox.innerHTML = svg;
       triggerQrScanBeam(el.qrSvgBox);
+    } else {
+      el.qrSvgBox.innerHTML = `<span style="font-size:13px;color:var(--danger)">${escapeHtml(t('modal.qrFail'))}</span>`;
     }
-  } catch (_) {}
+  } catch (_) {
+    el.qrSvgBox.innerHTML = `<span style="font-size:13px;color:var(--danger)">${escapeHtml(t('modal.qrFail'))}</span>`;
+  }
 }
 
 export function closeModalWithMotion(backdropEl, onClosed) {
@@ -61,6 +68,12 @@ export function closeModalWithMotion(backdropEl, onClosed) {
   setTimeout(() => {
     backdropEl.classList.add('hidden');
     backdropEl.classList.remove('is-closing');
+    if (!otherOpen && lastTriggerEl && typeof lastTriggerEl.focus === 'function' && lastTriggerEl.isConnected) {
+      try {
+        lastTriggerEl.focus({ preventScroll: true });
+      } catch (_) {}
+      lastTriggerEl = null;
+    }
     if (onClosed) onClosed();
   }, 195);
 }
@@ -70,6 +83,7 @@ function getPreviewableList() {
 }
 
 export async function openPreviewModal(file, triggerEl) {
+  lastTriggerEl = triggerEl || document.activeElement;
   appState.previewCurrentId = file.id;
   applyTriggerOrigin(el.previewModalPanel, triggerEl);
   el.previewModalBackdrop.classList.remove('hidden', 'is-closing');
@@ -95,6 +109,28 @@ async function renderPreviewContent(file) {
     const img = document.createElement('img');
     img.src = previewUrl;
     img.alt = file.name;
+    img.className = 'preview-zoomable';
+    img.title = t('modal.zoomHint');
+
+    let scale = 1;
+    const applyScale = () => {
+      img.style.transform = scale === 1 ? '' : `scale(${scale.toFixed(2)})`;
+      img.classList.toggle('is-zoomed', scale > 1);
+    };
+
+    img.addEventListener('dblclick', () => {
+      scale = scale > 1 ? 1 : 2;
+      applyScale();
+    });
+
+    img.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey && !e.metaKey && scale === 1 && e.deltaY > 0) return;
+      e.preventDefault();
+      const step = e.deltaY < 0 ? 0.25 : -0.25;
+      scale = Math.min(4, Math.max(1, scale + step));
+      applyScale();
+    }, { passive: false });
+
     el.previewBody.appendChild(img);
   } else if (['mp4', 'webm'].includes(ext)) {
     const video = document.createElement('video');
@@ -113,6 +149,16 @@ async function renderPreviewContent(file) {
     iframe.src = previewUrl;
     el.previewBody.appendChild(iframe);
   } else {
+    const toolbar = document.createElement('div');
+    toolbar.className = 'preview-code-toolbar';
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-ghost btn-sm btn-copy preview-copy-btn';
+    copyBtn.innerHTML = `<span class="copy-state copy-idle">${escapeHtml(t('modal.copyCode'))}</span><span class="copy-state copy-done" aria-hidden="true">${escapeHtml(t('host.copiedCheck'))}</span>`;
+    copyBtn.disabled = true;
+    toolbar.appendChild(copyBtn);
+    el.previewBody.appendChild(toolbar);
+
     const table = document.createElement('table');
     table.className = 'preview-code-table';
     table.innerHTML = `<tr><td class="ln">1</td><td>${escapeHtml(t('modal.readingText'))}</td></tr>`;
@@ -124,6 +170,8 @@ async function renderPreviewContent(file) {
       table.innerHTML = lines
         .map((line, i) => `<tr><td class="ln">${i + 1}</td><td>${escapeHtml(line) || ' '}</td></tr>`)
         .join('');
+      copyBtn.disabled = false;
+      copyBtn.addEventListener('click', () => copyTextWithFeedback(text, copyBtn));
     } catch (_) {
       table.innerHTML = `<tr><td class="ln">!</td><td>${escapeHtml(t('modal.readTextErr'))}</td></tr>`;
     }

@@ -115,6 +115,7 @@ function createUploadSessionService({
 
     const record = {
       sessionId,
+      clientIp: String(clientIp || ''),
       fingerprint,
       fileId,
       originalName,
@@ -146,9 +147,15 @@ function createUploadSessionService({
     };
   }
 
-  function getSessionStatus(sessionId) {
+  function isSessionOwner(session, clientIp) {
+    if (!session || !session.clientIp) return true;
+    return session.clientIp === String(clientIp || '');
+  }
+
+  function getSessionStatus(sessionId, clientIp) {
     const session = sessions.get(String(sessionId || ''));
     if (!session) return null;
+    if (!isSessionOwner(session, clientIp)) return { forbidden: true };
     try {
       const st = fs.statSync(session.tempPath);
       session.offset = st.size;
@@ -164,11 +171,15 @@ function createUploadSessionService({
     };
   }
 
-  function appendChunkStream(req, sessionId, clientOffset) {
+  function appendChunkStream(req, sessionId, clientOffset, clientIp) {
     return new Promise((resolve) => {
       const session = sessions.get(String(sessionId || ''));
       if (!session) {
         resolve({ ok: false, status: 404, error: '上传会话不存在或已过期' });
+        return;
+      }
+      if (!isSessionOwner(session, clientIp)) {
+        resolve({ ok: false, status: 403, error: '无权操作其他设备的上传会话' });
         return;
       }
       if (session.writing) {
@@ -330,13 +341,14 @@ function createUploadSessionService({
     };
   }
 
-  function cancelSession(sessionId) {
+  function cancelSession(sessionId, clientIp) {
     const session = sessions.get(String(sessionId || ''));
-    if (!session) return false;
+    if (!session) return { ok: false, status: 404 };
+    if (!isSessionOwner(session, clientIp)) return { ok: false, status: 403 };
     sessions.delete(session.sessionId);
     if (session.fingerprint) fingerprintIndex.delete(session.fingerprint);
     fs.unlink(session.tempPath, () => {});
-    return true;
+    return { ok: true };
   }
 
   function dispose() {

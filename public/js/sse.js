@@ -115,7 +115,7 @@ export function connectSse({ onReloadBootstrap }) {
   es.addEventListener('settings-changed', (evt) => {
     const s = JSON.parse(evt.data);
     appState.settings = { ...appState.settings, ...s };
-    if (!appState.isHost && s.pinEnabled) {
+    if (!appState.isHost && (s.pinEnabled || s.pinRotated)) {
       onReloadBootstrap();
     } else {
       renderLayoutState();

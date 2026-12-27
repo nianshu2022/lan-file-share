@@ -501,6 +501,22 @@
   cursor: pointer;
 }
 
+@media (max-width: 640px) {
+  .search-wrap {
+    flex: 1 1 100%;
+  }
+  .search-input {
+    width: 100%;
+  }
+  .files-right-tools {
+    width: 100%;
+  }
+  .sort-select {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
 .sort-select {
   height: 36px;
   padding: 0 10px;

@@ -48,6 +48,7 @@ function sendJson(res, status, data, extraHeaders = {}) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
     ...extraHeaders
   });
   res.end(body);
@@ -93,6 +94,7 @@ function serveStaticFile(req, res, filePath, seaAssetKey = '') {
         'Content-Type': getMimeType(seaAssetKey),
         'Content-Length': rawBuf.length,
         'Cache-Control': 'no-cache',
+        'X-Content-Type-Options': 'nosniff',
         ETag: etag
       });
       if (req.method === 'HEAD') {
@@ -121,6 +123,7 @@ function serveStaticFile(req, res, filePath, seaAssetKey = '') {
       'Content-Type': getMimeType(filePath),
       'Content-Length': stats.size,
       'Cache-Control': 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
       ETag: etag
     });
     if (req.method === 'HEAD') {

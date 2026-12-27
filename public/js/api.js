@@ -1,3 +1,10 @@
+import { getSenderNickname } from './state.js';
+
+function senderHeaders() {
+  const nick = getSenderNickname();
+  return nick ? { 'X-Sender-Name': encodeURIComponent(nick) } : {};
+}
+
 export async function fetchBootstrapInfo() {
   const res = await fetch('/api/info', { cache: 'no-store' });
   if (!res.ok) throw new Error('无法获取服务信息');
@@ -23,7 +30,7 @@ export async function verifyPinApi(pin) {
 export async function initChunkUploadApi(meta) {
   const res = await fetch('/api/upload/init', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...senderHeaders() },
     body: JSON.stringify(meta)
   });
   const data = await res.json();
@@ -90,7 +97,7 @@ export async function restoreFilesApi(trashToken) {
 export async function createClipApi(content) {
   const res = await fetch('/api/clips', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...senderHeaders() },
     body: JSON.stringify({ content })
   });
   const data = await res.json();
