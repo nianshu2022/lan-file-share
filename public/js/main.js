@@ -1,6 +1,7 @@
 import { appState, el } from './state.js';
 import { fetchBootstrapInfo } from './api.js';
 import { initTheme, bindThemeEvents } from './ui/theme.js';
+import { bindNotificationEvents, syncNotifyButtonUI } from './ui/notifications.js';
 import { applyStaticTranslations, bindLangEvents, t } from './ui/i18n.js';
 import { bindSpotlightDelegation, bindSloshTileEvents } from './ui/effects.js';
 import { showToast } from './ui/toast.js';
@@ -41,6 +42,8 @@ async function loadBootstrapInfo() {
     const data = await fetchBootstrapInfo();
 
     appState.isHost = Boolean(data.isHost);
+    appState.isRemoteAdmin = Boolean(data.isRemoteAdmin);
+    appState.adminLoginEnabled = Boolean(data.adminLoginEnabled);
     appState.authorized = Boolean(data.authorized);
     appState.port = data.port || 8080;
     appState.hostname = data.hostname || '';
@@ -96,6 +99,7 @@ async function loadBootstrapInfo() {
 }
 
 function handleLangChanged() {
+  syncNotifyButtonUI();
   renderPresence();
   renderLayoutState();
   renderStats();
@@ -115,6 +119,7 @@ function bootstrap() {
   }
 
   bindThemeEvents();
+  bindNotificationEvents();
   bindLangEvents({ onLangChange: handleLangChanged });
   bindSpotlightDelegation();
   bindSloshTileEvents();

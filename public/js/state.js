@@ -1,5 +1,7 @@
 export const appState = {
   isHost: false,
+  isRemoteAdmin: false,
+  adminLoginEnabled: false,
   previewGuestMode: false,
   authorized: true,
   port: 8080,
@@ -14,7 +16,9 @@ export const appState = {
   settings: {
     allowGuestUpload: false,
     pinEnabled: false,
-    pinCode: '2580'
+    pinCode: '2580',
+    adminEnabled: false,
+    adminKeySource: ''
   },
   files: [],
   clips: [],
@@ -56,7 +60,11 @@ export const el = {
   btnOpenFolder: document.getElementById('btnOpenFolder'),
   btnTogglePreviewView: document.getElementById('btnTogglePreviewView'),
   previewViewLabel: document.getElementById('previewViewLabel'),
+  btnAdminLogout: document.getElementById('btnAdminLogout'),
+  btnAdminLogin: document.getElementById('btnAdminLogin'),
+  btnPinGateAdminLogin: document.getElementById('btnPinGateAdminLogin'),
   btnLangToggle: document.getElementById('btnLangToggle'),
+  btnNotifyToggle: document.getElementById('btnNotifyToggle'),
   btnThemeToggle: document.getElementById('btnThemeToggle'),
 
   pinGateSection: document.getElementById('pinGateSection'),
@@ -96,6 +104,15 @@ export const el = {
   hostPinInput: document.getElementById('hostPinInput'),
   btnSavePin: document.getElementById('btnSavePin'),
   btnRotatePin: document.getElementById('btnRotatePin'),
+  toggleAdminKey: document.getElementById('toggleAdminKey'),
+  adminKeyRevealWrap: document.getElementById('adminKeyRevealWrap'),
+  hostAdminKeyInput: document.getElementById('hostAdminKeyInput'),
+  btnSaveAdminKey: document.getElementById('btnSaveAdminKey'),
+  btnRotateAdminKey: document.getElementById('btnRotateAdminKey'),
+  adminKeyStatusHint: document.getElementById('adminKeyStatusHint'),
+  generatedAdminKeyBox: document.getElementById('generatedAdminKeyBox'),
+  generatedAdminKeyCode: document.getElementById('generatedAdminKeyCode'),
+  btnCopyGeneratedAdminKey: document.getElementById('btnCopyGeneratedAdminKey'),
   btnTroubleshootToggle: document.getElementById('btnTroubleshootToggle'),
   troubleshootCollapse: document.getElementById('troubleshootCollapse'),
 
@@ -197,7 +214,14 @@ export const el = {
   annotatorCanvas: document.getElementById('annotatorCanvas'),
   annotatorFilename: document.getElementById('annotatorFilename'),
   btnAnnoSendRaw: document.getElementById('btnAnnoSendRaw'),
-  btnAnnoSendFinal: document.getElementById('btnAnnoSendFinal')
+  btnAnnoSendFinal: document.getElementById('btnAnnoSendFinal'),
+
+  adminLoginBackdrop: document.getElementById('adminLoginBackdrop'),
+  adminLoginPanel: document.getElementById('adminLoginPanel'),
+  btnCloseAdminLogin: document.getElementById('btnCloseAdminLogin'),
+  adminLoginInput: document.getElementById('adminLoginInput'),
+  adminLoginError: document.getElementById('adminLoginError'),
+  btnSubmitAdminLogin: document.getElementById('btnSubmitAdminLogin')
 };
 
 export function getSenderNickname() {

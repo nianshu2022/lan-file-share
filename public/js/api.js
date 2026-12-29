@@ -27,6 +27,21 @@ export async function verifyPinApi(pin) {
   return { ok: res.ok && Boolean(data.ok), status: res.status, data };
 }
 
+export async function adminLoginApi(key) {
+  const res = await fetch('/api/admin/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key })
+  });
+  const data = await res.json();
+  return { ok: res.ok && Boolean(data.ok), status: res.status, data };
+}
+
+export async function adminLogoutApi() {
+  const res = await fetch('/api/admin/logout', { method: 'POST' });
+  return res.ok;
+}
+
 export async function initChunkUploadApi(meta) {
   const res = await fetch('/api/upload/init', {
     method: 'POST',

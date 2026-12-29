@@ -167,6 +167,88 @@
   height: 17px;
 }
 
+/* 系统桌面通知开关按钮 */
+.notify-btn {
+  position: relative;
+}
+
+.notify-btn .icon-bell-on {
+  display: none;
+}
+
+.notify-btn .notify-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 180ms var(--ease-out), transform 220ms var(--ease-spring);
+  pointer-events: none;
+}
+
+.notify-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.notify-btn.is-active .icon-bell-off {
+  display: none;
+}
+
+.notify-btn.is-active .icon-bell-on {
+  display: block;
+}
+
+.notify-btn.is-active .notify-dot {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.notify-btn.is-unavailable {
+  opacity: 0.55;
+}
+
+/* 远程管理员口令提示与一次性展示框 */
+.admin-key-hint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.generated-admin-key {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--accent-border);
+  background: var(--accent-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.generated-admin-code {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  user-select: all;
+  letter-spacing: 0.03em;
+}
+
+.admin-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
 /* DawnUI 02·26 Copy Done：双层槽滚轮切换反馈 */
 .btn-copy {
   position: relative;

@@ -85,6 +85,34 @@ function createRequestHandler({
     return String(crypto.randomInt(10 ** (len - 1), 10 ** len));
   }
 
+  function generateRandomAdminKey(length = 12) {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    let out = '';
+    for (let i = 0; i < length; i++) {
+      out += alphabet[crypto.randomInt(0, alphabet.length)];
+    }
+    return out;
+  }
+
+  function buildSafeSettingsDto(isHost) {
+    const adminSource = auth.getAdminSource();
+    return {
+      allowGuestUpload: state.settings.allowGuestUpload,
+      pinEnabled: state.settings.pinEnabled,
+      ...(isHost
+        ? {
+            pinCode: state.settings.pinCode,
+            adminEnabled: Boolean(adminSource),
+            adminKeySource: adminSource
+          }
+        : {})
+    };
+  }
+
+  function makeAdminCookieHeader(token, maxAgeSec = 2592000) {
+    return `lfs_admin=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; SameSite=Lax`;
+  }
+
   function ensureSendPermission(req, res, urlObj, isHost) {
     if (isHost) return true;
     if (!auth.isAuthorized(req, urlObj)) {
@@ -108,18 +136,21 @@ function createRequestHandler({
         pathname = urlObj.pathname;
       }
 
-      // Optional remote admin login when ADMIN_KEY env is configured (for Docker / NAS / Server deployment)
-      if (req.method === 'GET' && pathname === '/' && auth.adminKey && urlObj.searchParams.get('admin') === auth.adminKey) {
-        const adminToken = auth.makeAdminCookieToken();
-        res.writeHead(302, {
-          'Set-Cookie': `lfs_admin=${encodeURIComponent(adminToken)}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax`,
-          Location: '/'
-        });
-        res.end();
-        return;
+      // Optional remote admin login via ?admin=<KEY> (legacy convenience for Docker / NAS / Server deployment)
+      if (req.method === 'GET' && pathname === '/' && urlObj.searchParams.has('admin') && auth.hasAdminKey()) {
+        if (auth.verifyAdminKey(urlObj.searchParams.get('admin'))) {
+          const adminToken = auth.makeAdminCookieToken();
+          res.writeHead(302, {
+            'Set-Cookie': makeAdminCookieHeader(adminToken),
+            Location: '/'
+          });
+          res.end();
+          return;
+        }
       }
 
       const isHost = auth.isLoopbackRequest(req);
+      const isRemoteAdmin = auth.isRemoteAdmin(req);
       const activePort = getActivePort();
 
       // 1. Bootstrap Info
@@ -132,6 +163,8 @@ function createRequestHandler({
 
         sendJson(res, 200, {
           isHost,
+          isRemoteAdmin,
+          adminLoginEnabled: auth.hasAdminKey(),
           authorized: authed,
           port: activePort,
           hostname: os.hostname(),
@@ -146,14 +179,76 @@ function createRequestHandler({
             minFreeDiskBytes: config.minFreeDiskBytes
           },
           devices: authed ? sse.getPresenceList() : [],
-          settings: {
-            allowGuestUpload: state.settings.allowGuestUpload,
-            pinEnabled: state.settings.pinEnabled,
-            ...(isHost ? { pinCode: state.settings.pinCode } : {})
-          },
+          settings: buildSafeSettingsDto(isHost),
           files: authed ? state.files.map(publicFileDto) : [],
           clips: authed ? state.clips : []
         });
+        return;
+      }
+
+      // 1B. Remote Admin Login / Logout (with IP brute-force rate limiting)
+      if (req.method === 'POST' && pathname === '/api/admin/login') {
+        if (!auth.hasAdminKey()) {
+          sendJson(res, 403, { ok: false, error: '当前未开启远程管理员口令' });
+          return;
+        }
+        const rateCheck = auth.checkPinRateLimit(req);
+        if (!rateCheck.allowed) {
+          sendJson(
+            res,
+            429,
+            {
+              ok: false,
+              retryAfterSec: rateCheck.retryAfterSec,
+              error: `尝试次数过多，请等待 ${rateCheck.retryAfterSec} 秒后再试`
+            },
+            { 'Retry-After': String(rateCheck.retryAfterSec) }
+          );
+          return;
+        }
+
+        const body = await readJsonBody(req);
+        const key = String(body.key || '').trim();
+        if (auth.verifyAdminKey(key)) {
+          auth.recordPinAttempt(req, true);
+          const adminToken = auth.makeAdminCookieToken();
+          sendJson(
+            res,
+            200,
+            { ok: true },
+            { 'Set-Cookie': makeAdminCookieHeader(adminToken) }
+          );
+        } else {
+          const outcome = auth.recordPinAttempt(req, false);
+          if (outcome.locked) {
+            sendJson(
+              res,
+              429,
+              {
+                ok: false,
+                retryAfterSec: outcome.retryAfterSec,
+                error: `连续输错次数过多，已锁定 ${outcome.retryAfterSec} 秒`
+              },
+              { 'Retry-After': String(outcome.retryAfterSec) }
+            );
+          } else {
+            sendJson(res, 401, {
+              ok: false,
+              remainingAttempts: outcome.remainingAttempts,
+              error: `管理员口令不正确（还可尝试 ${outcome.remainingAttempts} 次）`
+            });
+          }
+        }
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/admin/logout') {
+        sendJson(
+          res,
+          200,
+          { ok: true },
+          { 'Set-Cookie': makeAdminCookieHeader('', 0) }
+        );
         return;
       }
 
@@ -685,6 +780,9 @@ function createRequestHandler({
         const body = await readJsonBody(req);
         const prevPin = String(state.settings.pinCode || '');
         let pinChanged = false;
+        let adminKeyChanged = false;
+        let generatedAdminKey = '';
+
         if (typeof body.allowGuestUpload === 'boolean') {
           state.settings.allowGuestUpload = body.allowGuestUpload;
         }
@@ -701,13 +799,57 @@ function createRequestHandler({
           if (nextPin !== prevPin) pinChanged = true;
           state.settings.pinCode = nextPin;
         }
+
+        if (body.rotateAdminKey === true) {
+          generatedAdminKey = generateRandomAdminKey(12);
+          state.settings.adminKeyHash = auth.hashAdminKey(generatedAdminKey);
+          state.settings.adminKeyVersion = (Number(state.settings.adminKeyVersion) || 1) + 1;
+          adminKeyChanged = true;
+        } else if (body.disableAdminKey === true) {
+          state.settings.adminKeyHash = '';
+          state.settings.adminKeyVersion = (Number(state.settings.adminKeyVersion) || 1) + 1;
+          adminKeyChanged = true;
+        } else if (typeof body.adminKey === 'string') {
+          const nextAdminKey = body.adminKey.trim();
+          if (nextAdminKey.length < 4 || nextAdminKey.length > 64) {
+            sendJson(res, 400, { error: '管理员口令长度需为 4–64 个字符' });
+            return;
+          }
+          state.settings.adminKeyHash = auth.hashAdminKey(nextAdminKey);
+          state.settings.adminKeyVersion = (Number(state.settings.adminKeyVersion) || 1) + 1;
+          adminKeyChanged = true;
+        }
+
         store.saveState();
         sse.broadcastEvent('settings-changed', {
           allowGuestUpload: state.settings.allowGuestUpload,
           pinEnabled: state.settings.pinEnabled,
-          ...(pinChanged ? { pinRotated: true } : {})
+          adminLoginEnabled: auth.hasAdminKey(),
+          ...(pinChanged ? { pinRotated: true } : {}),
+          ...(adminKeyChanged ? { adminRotated: true } : {})
         });
-        sendJson(res, 200, { ok: true, settings: state.settings, pinChanged });
+
+        const extraHeaders = {};
+        // Keep the current remote admin session alive when rotating/updating its own key
+        if (adminKeyChanged && isRemoteAdmin) {
+          const nextToken = auth.makeAdminCookieToken();
+          extraHeaders['Set-Cookie'] = nextToken
+            ? makeAdminCookieHeader(nextToken)
+            : makeAdminCookieHeader('', 0);
+        }
+
+        sendJson(
+          res,
+          200,
+          {
+            ok: true,
+            settings: buildSafeSettingsDto(true),
+            pinChanged,
+            adminKeyChanged,
+            ...(generatedAdminKey ? { generatedAdminKey } : {})
+          },
+          extraHeaders
+        );
         return;
       }
 

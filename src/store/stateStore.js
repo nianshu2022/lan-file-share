@@ -22,7 +22,9 @@ function createStateStore({
     settings: {
       allowGuestUpload: false,
       pinEnabled: false,
-      pinCode: '2580'
+      pinCode: '2580',
+      adminKeyHash: '',
+      adminKeyVersion: 1
     },
     files: [],
     clips: []

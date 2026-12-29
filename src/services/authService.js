@@ -3,21 +3,79 @@
 const crypto = require('crypto');
 const { getClientIp, parseCookies } = require('../utils/httpUtils');
 
+function hashAdminKey(plainKey) {
+  const key = String(plainKey || '').trim();
+  if (!key) return '';
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(key, salt, 32).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyAdminKeyHash(plainKey, storedHash) {
+  const key = String(plainKey || '').trim();
+  const raw = String(storedHash || '');
+  if (!key || !raw.includes(':')) return false;
+  const [salt, expectedHex] = raw.split(':');
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = crypto.scryptSync(key, salt, 32);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch (_) {
+    return false;
+  }
+}
+
+function timingSafeEqualText(a, b) {
+  const bufA = Buffer.from(String(a || ''), 'utf8');
+  const bufB = Buffer.from(String(b || ''), 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 function createAuthService({
   getSettings,
   adminKey = '',
   maxAttempts = 5,
   lockoutMs = 60 * 1000
 }) {
-  const normalizedAdminKey = String(adminKey || '').trim();
+  const envAdminKey = String(adminKey || '').trim();
   // Map<clientIp, { failures: number, lockedUntil: number, lastAttemptAt: number }>
   const pinRateRecords = new Map();
 
+  function getAdminSource() {
+    const settings = getSettings();
+    if (settings.adminKeyHash) return 'custom';
+    if (envAdminKey) return 'env';
+    return '';
+  }
+
+  function hasAdminKey() {
+    return Boolean(getAdminSource());
+  }
+
+  function verifyAdminKey(inputKey) {
+    const candidate = String(inputKey || '').trim();
+    if (!candidate) return false;
+    const settings = getSettings();
+    if (settings.adminKeyHash) {
+      return verifyAdminKeyHash(candidate, settings.adminKeyHash);
+    }
+    if (envAdminKey) {
+      return timingSafeEqualText(candidate, envAdminKey);
+    }
+    return false;
+  }
+
   function makeAdminCookieToken() {
-    if (!normalizedAdminKey) return '';
+    const settings = getSettings();
+    const version = Number(settings.adminKeyVersion) || 1;
+    const secret = settings.adminKeyHash || envAdminKey;
+    if (!secret) return '';
     return crypto
-      .createHmac('sha256', 'lan-file-share-admin-v1')
-      .update(normalizedAdminKey)
+      .createHmac('sha256', 'lan-file-share-admin-v2')
+      .update(`${version}|${secret}`)
       .digest('hex')
       .slice(0, 32);
   }
@@ -31,14 +89,22 @@ function createAuthService({
       .slice(0, 24);
   }
 
-  function isLoopbackRequest(req) {
+  function isDirectLoopback(req) {
     const ip = getClientIp(req);
-    if (ip === '127.0.0.1' || ip === '::1' || ip === 'localhost') return true;
-    if (normalizedAdminKey) {
-      const cookies = parseCookies(req);
-      if (cookies.lfs_admin === makeAdminCookieToken()) return true;
-    }
-    return false;
+    return ip === '127.0.0.1' || ip === '::1' || ip === 'localhost';
+  }
+
+  function isRemoteAdmin(req) {
+    if (isDirectLoopback(req)) return false;
+    const expected = makeAdminCookieToken();
+    if (!expected) return false;
+    const cookies = parseCookies(req);
+    return Boolean(cookies.lfs_admin && timingSafeEqualText(cookies.lfs_admin, expected));
+  }
+
+  function isLoopbackRequest(req) {
+    if (isDirectLoopback(req)) return true;
+    return isRemoteAdmin(req);
   }
 
   function isAuthorized(req, urlObj) {
@@ -115,9 +181,15 @@ function createAuthService({
   }
 
   return {
-    adminKey: normalizedAdminKey,
+    adminKey: envAdminKey,
+    hashAdminKey,
+    getAdminSource,
+    hasAdminKey,
+    verifyAdminKey,
     makeAdminCookieToken,
     makePinToken,
+    isDirectLoopback,
+    isRemoteAdmin,
     isLoopbackRequest,
     isAuthorized,
     checkPinRateLimit,
@@ -126,5 +198,7 @@ function createAuthService({
 }
 
 module.exports = {
-  createAuthService
+  createAuthService,
+  hashAdminKey,
+  verifyAdminKeyHash
 };

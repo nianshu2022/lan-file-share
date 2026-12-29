@@ -78,7 +78,7 @@ test('HTTP API integration suite', async (t) => {
       }
     }
     await verifyModuleGraph('/js/main.js');
-    assert.equal(visitedModules.size, 17);
+    assert.equal(visitedModules.size, 18);
   });
 
   await t.test('returns bootstrap info with disk space & mDNS domain and offline SVG QR code', async () => {
@@ -271,5 +271,105 @@ test('HTTP API integration suite', async (t) => {
       body: JSON.stringify({ pin: '6789' })
     });
     assert.equal(r4.status, 429);
+  });
+
+  await t.test('supports remote admin passphrase lifecycle without leaking secrets', async () => {
+    const adminTempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lfs-admin-test-'));
+    const adminApp = createApp({
+      uploadDir: adminTempDir,
+      defaultPort: 0,
+      mdnsEnabled: false,
+      pinMaxAttempts: 5,
+      pinLockoutMs: 5000
+    });
+    await new Promise((resolve) => adminApp.server.listen(0, '127.0.0.1', resolve));
+    const adminBase = `http://127.0.0.1:${adminApp.getActivePort()}`;
+
+    try {
+      // 1. Disabled by default -> /api/admin/login returns 403
+      const disabledRes = await fetch(`${adminBase}/api/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: 'secret123' })
+      });
+      assert.equal(disabledRes.status, 403);
+
+      // 2. Host sets custom admin key
+      const setRes = await fetch(`${adminBase}/api/host/settings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminKey: 'MyPass2026!' })
+      });
+      assert.equal(setRes.status, 200);
+      const setData = await setRes.json();
+      assert.equal(setData.settings.adminEnabled, true);
+      assert.equal(setData.settings.adminKeySource, 'custom');
+      assert.equal('adminKeyHash' in setData.settings, false);
+      assert.equal('adminKeyVersion' in setData.settings, false);
+
+      // 3. /api/info exposes adminLoginEnabled without leaking hash
+      const infoRes = await fetch(`${adminBase}/api/info`);
+      const info = await infoRes.json();
+      assert.equal(info.adminLoginEnabled, true);
+      assert.equal('adminKeyHash' in info.settings, false);
+
+      // 4. Wrong passphrase -> 401
+      const badLogin = await fetch(`${adminBase}/api/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: 'wrong-pass' })
+      });
+      assert.equal(badLogin.status, 401);
+
+      // 5. Right passphrase -> 200 + HttpOnly lfs_admin cookie
+      const okLogin = await fetch(`${adminBase}/api/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: 'MyPass2026!' })
+      });
+      assert.equal(okLogin.status, 200);
+      const setCookie = okLogin.headers.get('set-cookie') || '';
+      assert.match(setCookie, /lfs_admin=/);
+      assert.match(setCookie, /HttpOnly/i);
+      const cookiePair = setCookie.split(';')[0];
+
+      // Simulate remote LAN client carrying the issued cookie
+      const remoteReq = {
+        socket: { remoteAddress: '192.168.1.88' },
+        headers: { cookie: cookiePair }
+      };
+      assert.equal(adminApp.auth.isRemoteAdmin(remoteReq), true);
+      assert.equal(adminApp.auth.isLoopbackRequest(remoteReq), true);
+
+      // 6. Rotating passphrase invalidates old cookie immediately
+      const rotRes = await fetch(`${adminBase}/api/host/settings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rotateAdminKey: true })
+      });
+      assert.equal(rotRes.status, 200);
+      const rotData = await rotRes.json();
+      assert.equal(typeof rotData.generatedAdminKey, 'string');
+      assert.equal(rotData.generatedAdminKey.length, 12);
+      assert.equal(adminApp.auth.isRemoteAdmin(remoteReq), false);
+
+      // 7. Logout clears cookie
+      const logoutRes = await fetch(`${adminBase}/api/admin/logout`, { method: 'POST' });
+      assert.equal(logoutRes.status, 200);
+      assert.match(logoutRes.headers.get('set-cookie') || '', /Max-Age=0/);
+
+      // 8. Disabling clears adminLoginEnabled
+      const offRes = await fetch(`${adminBase}/api/host/settings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ disableAdminKey: true })
+      });
+      assert.equal(offRes.status, 200);
+      const offData = await offRes.json();
+      assert.equal(offData.settings.adminEnabled, false);
+    } finally {
+      await adminApp.close();
+      fs.rmSync(adminTempDir, { recursive: true, force: true });
+    }
   });
 });

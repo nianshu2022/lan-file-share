@@ -1,6 +1,7 @@
 import { appState, el, getBaseOriginForShare } from '../state.js';
 import { formatBytes, escapeHtml, copyTextRaw } from '../utils.js';
 import { toggleThemeWithTransition } from './theme.js';
+import { toggleSystemNotifications, getNotificationStatus } from './notifications.js';
 import { showToast } from './toast.js';
 import { switchTab } from './tabs.js';
 import { openQrModal, openPreviewModal, closeModalWithMotion } from './modals.js';
@@ -64,6 +65,13 @@ function buildCommandEntries(keyword) {
       badge: t('cmd.actThemeBadge'),
       hint: t('cmd.actThemeHint'),
       run: () => toggleThemeWithTransition(el.btnThemeToggle)
+    },
+    {
+      title: t('cmd.actNotify'),
+      keywords: 'notify notification alert bell 通知 提醒 桌面 系统通知 铃铛',
+      badge: t('cmd.actNotifyBadge'),
+      hint: getNotificationStatus() === 'enabled' ? t('cmd.actNotifyOn') : t('cmd.actNotifyOff'),
+      run: () => toggleSystemNotifications()
     },
     {
       title: t('cmd.actQr'),

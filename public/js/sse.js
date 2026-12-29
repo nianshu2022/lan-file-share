@@ -1,12 +1,49 @@
 import { appState, el } from './state.js';
 import { showToast } from './ui/toast.js';
-import { renderStats } from './ui/tabs.js';
+import { renderStats, switchTab } from './ui/tabs.js';
 import { renderPresence, renderLayoutState } from './ui/host.js';
 import { renderFileList } from './features/files.js';
 import { renderClipList } from './features/clips.js';
+import { sendSystemNotification } from './ui/notifications.js';
 import { t } from './ui/i18n.js';
 
+let unreadCount = 0;
+let baseDocTitle = '';
+let visibilityBound = false;
+
+function resetUnreadBadge() {
+  unreadCount = 0;
+  if (baseDocTitle) {
+    document.title = baseDocTitle;
+  }
+}
+
+function bumpUnreadBadge() {
+  if (!document.hidden) return;
+  if (!baseDocTitle) baseDocTitle = document.title;
+  unreadCount += 1;
+  document.title = t('app.titleUnread', { n: unreadCount, title: baseDocTitle });
+}
+
+function ensureVisibilityListener() {
+  if (visibilityBound) return;
+  visibilityBound = true;
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      resetUnreadBadge();
+    }
+  });
+}
+
+function formatSenderLabel(rawUploader) {
+  if (rawUploader === '本机挂载 (零拷贝)') return t('files.mountedUploader');
+  if (!rawUploader || rawUploader === '本机分享') return t('files.defaultUploader');
+  return rawUploader;
+}
+
 export function connectSse({ onReloadBootstrap }) {
+  ensureVisibilityListener();
+  baseDocTitle = document.title;
   if (appState.sse) appState.sse.close();
   const es = new EventSource('/api/events');
   appState.sse = es;
@@ -44,7 +81,15 @@ export function connectSse({ onReloadBootstrap }) {
       appState.files.unshift(file);
       renderStats();
       renderFileList();
-      if (!appState.isHost) showToast(t('files.newSharedToast', { name: file.name }));
+      const sender = formatSenderLabel(file.uploader);
+      showToast(t('files.newSharedToast', { sender, name: file.name }));
+      sendSystemNotification({
+        title: t('notify.fileTitle'),
+        body: t('notify.fileBody', { sender, name: file.name }),
+        tag: `lfs-file-${file.id}`,
+        onClick: () => switchTab('files')
+      });
+      bumpUnreadBadge();
     }
   });
 
@@ -95,7 +140,17 @@ export function connectSse({ onReloadBootstrap }) {
       appState.clips.unshift(clip);
       renderStats();
       renderClipList();
-      if (!appState.isHost) showToast(t('clips.newToast'));
+      const sender = formatSenderLabel(clip.sender);
+      showToast(t('clips.newToast', { sender }));
+      const rawSnippet = (clip.content || '').replace(/\s+/g, ' ').trim();
+      const snippet = rawSnippet.length > 80 ? `${rawSnippet.slice(0, 80)}…` : rawSnippet;
+      sendSystemNotification({
+        title: t('notify.clipTitle'),
+        body: t('notify.clipBody', { sender, snippet }),
+        tag: `lfs-clip-${clip.id}`,
+        onClick: () => switchTab('clips')
+      });
+      bumpUnreadBadge();
     }
   });
 
@@ -115,7 +170,10 @@ export function connectSse({ onReloadBootstrap }) {
   es.addEventListener('settings-changed', (evt) => {
     const s = JSON.parse(evt.data);
     appState.settings = { ...appState.settings, ...s };
-    if (!appState.isHost && (s.pinEnabled || s.pinRotated)) {
+    if (typeof s.adminLoginEnabled === 'boolean') {
+      appState.adminLoginEnabled = s.adminLoginEnabled;
+    }
+    if ((!appState.isHost && (s.pinEnabled || s.pinRotated)) || (appState.isRemoteAdmin && s.adminRotated)) {
       onReloadBootstrap();
     } else {
       renderLayoutState();

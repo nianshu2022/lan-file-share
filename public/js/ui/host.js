@@ -1,9 +1,9 @@
 import { appState, el, getBaseOriginForShare, getMdnsOriginForShare, getSenderNickname } from '../state.js';
 import { escapeHtml, rollNumber } from '../utils.js';
-import { fetchQrSvg, verifyPinApi, updateHostSettingsApi, openHostFolderApi } from '../api.js';
+import { fetchQrSvg, verifyPinApi, adminLoginApi, adminLogoutApi, updateHostSettingsApi, openHostFolderApi } from '../api.js';
 import { showToast, copyTextWithFeedback } from './toast.js';
 import { syncTabIndicator } from './tabs.js';
-import { triggerQrScanBeam } from './modals.js';
+import { triggerQrScanBeam, closeModalWithMotion } from './modals.js';
 import { renderFileList } from '../features/files.js';
 import { renderClipList } from '../features/clips.js';
 import { t } from './i18n.js';
@@ -68,6 +68,20 @@ export function renderHostSettings() {
   if (appState.settings.pinCode) {
     el.hostPinInput.value = appState.settings.pinCode;
   }
+
+  const adminOn = Boolean(appState.settings.adminEnabled);
+  el.toggleAdminKey?.setAttribute('aria-checked', String(adminOn));
+  el.adminKeyRevealWrap?.classList.toggle('is-open', adminOn);
+  if (el.adminKeyStatusHint) {
+    const src = appState.settings.adminKeySource;
+    if (src === 'env') {
+      el.adminKeyStatusHint.textContent = t('admin.statusEnv');
+    } else if (src === 'custom') {
+      el.adminKeyStatusHint.textContent = t('admin.statusCustom');
+    } else {
+      el.adminKeyStatusHint.textContent = '';
+    }
+  }
 }
 
 export function renderLayoutState() {
@@ -76,8 +90,14 @@ export function renderLayoutState() {
   if (appState.isHost) {
     el.hostHeaderActions.classList.remove('hidden');
     el.previewViewLabel.textContent = appState.previewGuestMode ? t('header.backToHost') : t('header.guestView');
+    el.btnAdminLogout?.classList.toggle('hidden', !appState.isRemoteAdmin);
+    el.btnAdminLogin?.classList.add('hidden');
+    el.btnPinGateAdminLogin?.classList.add('hidden');
   } else {
     el.hostHeaderActions.classList.add('hidden');
+    el.btnAdminLogout?.classList.add('hidden');
+    el.btnAdminLogin?.classList.toggle('hidden', !appState.adminLoginEnabled);
+    el.btnPinGateAdminLogin?.classList.toggle('hidden', !appState.adminLoginEnabled);
   }
 
   if (effectiveHostView) {
@@ -199,6 +219,153 @@ export function bindHostAndOtpEvents({ onReloadBootstrap }) {
     } finally {
       el.btnRotatePin.disabled = false;
     }
+  });
+
+  // Remote Admin Key settings (host or authenticated remote admin)
+  function showGeneratedAdminKey(key) {
+    if (!el.generatedAdminKeyBox || !el.generatedAdminKeyCode) return;
+    if (key) {
+      el.generatedAdminKeyCode.textContent = key;
+      el.generatedAdminKeyBox.classList.remove('hidden');
+    } else {
+      el.generatedAdminKeyCode.textContent = '';
+      el.generatedAdminKeyBox.classList.add('hidden');
+    }
+  }
+
+  async function rotateAndShowAdminKey() {
+    if (el.btnRotateAdminKey) el.btnRotateAdminKey.disabled = true;
+    try {
+      const data = await updateHostSettingsApi({ rotateAdminKey: true });
+      appState.settings = { ...appState.settings, ...(data.settings || {}) };
+      appState.adminLoginEnabled = Boolean(appState.settings.adminEnabled);
+      if (el.hostAdminKeyInput) el.hostAdminKeyInput.value = '';
+      showGeneratedAdminKey(data.generatedAdminKey || '');
+      renderHostSettings();
+      showToast(t('admin.rotatedToast'));
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      if (el.btnRotateAdminKey) el.btnRotateAdminKey.disabled = false;
+    }
+  }
+
+  el.toggleAdminKey?.addEventListener('click', async () => {
+    const isCurrentlyOn = el.toggleAdminKey.getAttribute('aria-checked') === 'true';
+    if (!isCurrentlyOn) {
+      await rotateAndShowAdminKey();
+    } else {
+      try {
+        const data = await updateHostSettingsApi({ disableAdminKey: true });
+        appState.settings = { ...appState.settings, ...(data.settings || {}) };
+        appState.adminLoginEnabled = Boolean(appState.settings.adminEnabled);
+        showGeneratedAdminKey('');
+        renderHostSettings();
+        if (appState.settings.adminKeySource === 'env') {
+          showToast(t('admin.disableEnvWarn'), true);
+        } else {
+          showToast(t('admin.disabledToast'));
+        }
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+  });
+
+  el.btnSaveAdminKey?.addEventListener('click', async () => {
+    const nextKey = (el.hostAdminKeyInput?.value || '').trim();
+    if (!nextKey) {
+      await rotateAndShowAdminKey();
+      return;
+    }
+    if (nextKey.length < 4 || nextKey.length > 64) {
+      showToast(t('admin.invalidLen'), true);
+      el.hostAdminKeyInput?.focus();
+      return;
+    }
+    try {
+      const data = await updateHostSettingsApi({ adminKey: nextKey });
+      appState.settings = { ...appState.settings, ...(data.settings || {}) };
+      appState.adminLoginEnabled = Boolean(appState.settings.adminEnabled);
+      if (el.hostAdminKeyInput) el.hostAdminKeyInput.value = '';
+      showGeneratedAdminKey('');
+      renderHostSettings();
+      showToast(t('admin.savedToast'));
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  el.btnRotateAdminKey?.addEventListener('click', rotateAndShowAdminKey);
+
+  el.btnCopyGeneratedAdminKey?.addEventListener('click', () => {
+    const code = el.generatedAdminKeyCode?.textContent || '';
+    if (code) copyTextWithFeedback(code, el.btnCopyGeneratedAdminKey);
+  });
+
+  // Remote Admin Login / Logout modal
+  function openAdminLoginModal() {
+    if (!el.adminLoginBackdrop) return;
+    if (el.adminLoginInput) el.adminLoginInput.value = '';
+    if (el.adminLoginError) el.adminLoginError.textContent = '';
+    el.adminLoginBackdrop.classList.remove('hidden', 'is-closing');
+    el.appStage.classList.add('is-receded');
+    setTimeout(() => el.adminLoginInput?.focus(), 40);
+  }
+
+  function closeAdminLoginModal() {
+    if (!el.adminLoginBackdrop) return;
+    closeModalWithMotion(el.adminLoginBackdrop);
+  }
+
+  async function submitAdminLogin() {
+    const key = (el.adminLoginInput?.value || '').trim();
+    if (!key) {
+      if (el.adminLoginError) el.adminLoginError.textContent = t('admin.loginEmpty');
+      el.adminLoginInput?.focus();
+      return;
+    }
+    if (el.adminLoginError) el.adminLoginError.textContent = '';
+    if (el.btnSubmitAdminLogin) el.btnSubmitAdminLogin.disabled = true;
+    try {
+      const { ok, data } = await adminLoginApi(key);
+      if (ok) {
+        closeAdminLoginModal();
+        showToast(t('admin.loginSuccess'));
+        await onReloadBootstrap();
+      } else {
+        if (el.adminLoginError) el.adminLoginError.textContent = data.error || t('admin.loginWrong');
+        el.adminLoginInput?.select();
+      }
+    } catch (_) {
+      if (el.adminLoginError) el.adminLoginError.textContent = t('pin.networkErr');
+    } finally {
+      if (el.btnSubmitAdminLogin) el.btnSubmitAdminLogin.disabled = false;
+    }
+  }
+
+  el.btnAdminLogin?.addEventListener('click', openAdminLoginModal);
+  el.btnPinGateAdminLogin?.addEventListener('click', openAdminLoginModal);
+  el.btnCloseAdminLogin?.addEventListener('click', closeAdminLoginModal);
+  el.adminLoginBackdrop?.addEventListener('click', (e) => {
+    if (e.target === el.adminLoginBackdrop) closeAdminLoginModal();
+  });
+  el.btnSubmitAdminLogin?.addEventListener('click', submitAdminLogin);
+  el.adminLoginInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitAdminLogin();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeAdminLoginModal();
+    }
+  });
+
+  el.btnAdminLogout?.addEventListener('click', async () => {
+    await adminLogoutApi();
+    appState.previewGuestMode = false;
+    showToast(t('admin.logoutToast'));
+    await onReloadBootstrap();
   });
 
   if (el.senderNicknameInput) {
